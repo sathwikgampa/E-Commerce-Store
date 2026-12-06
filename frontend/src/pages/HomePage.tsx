@@ -45,7 +45,7 @@ import { BLOG_POSTS } from '../data/blogData';
 
 const fadeUp = {
   hidden: { opacity: 0, y: 28 },
-  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] } },
+  show: { opacity: 1, y: 0, transition: { duration: 0.55, ease: [0.22, 1, 0.36, 1] as const } },
 };
 
 const stagger = {
@@ -171,7 +171,7 @@ const HomePage: React.FC = () => {
                   className="inline-flex items-center gap-2 bg-store-primary hover:bg-store-primary-dark text-white px-6 py-3.5 rounded-lg font-bold text-sm transition-all duration-200 shadow-md hover:shadow-lg"
                 >
                   Browse Catalog
-                  <ArrowRight className="w-4 h-4 text-store-primary" />
+                  <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
                   to="/contact"
