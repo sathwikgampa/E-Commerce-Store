@@ -7,12 +7,12 @@ import {
   ChevronDown,
   GraduationCap,
   Heart,
+  Home,
   Lock,
   Menu,
   Phone,
   Search,
   ShoppingBag,
-  Sparkles,
   Store,
   User,
   X,
@@ -302,8 +302,8 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
               <a href={STORE.phoneHref} className="inline-flex items-center gap-1.5 rounded-sm hover:text-white focus-visible:outline-2 focus-visible:outline-white">
                 <Phone className="h-3.5 w-3.5" aria-hidden="true" /> {STORE.phoneDisplay}
               </a>
-              <Link to="/portal" className="rounded-sm font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white">
-                Student &amp; institution portal
+              <Link to="/account" className="rounded-sm font-medium text-white underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white">
+                My account
               </Link>
             </div>
             <button
@@ -370,9 +370,9 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
                 </DropdownMenu.Root>
               </li>
               <li>
-                <NavLink to="/" className={({ isActive }) => cn(navItem(isActive), 'gap-1.5')}>
-                  <Sparkles className="h-4 w-4 text-store-primary" aria-hidden="true" />
-                  Landing page
+                <NavLink to="/home" className={({ isActive }) => cn(navItem(isActive), 'gap-1.5')}>
+                  <Home className="h-4 w-4 text-store-charcoal-light" aria-hidden="true" />
+                  Home
                 </NavLink>
               </li>
               <li>
@@ -401,7 +401,7 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
               <Heart className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />
               <CountBadge count={wishlistCount} />
             </Link>
-            <Link to="/dashboard" className={cn(iconButton, 'max-sm:hidden')} aria-label="Your account">
+            <Link to="/account" className={cn(iconButton, 'max-sm:hidden')} aria-label="Your account">
               <User className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />
             </Link>
             <Link
@@ -437,11 +437,11 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
           <nav aria-label="Mobile" className="mt-4">
             <ul className="divide-y divide-store-line border-y border-store-line">
               {[
+                { to: '/home', label: 'Home' },
                 { to: '/books', label: 'Shop all' },
-                { to: '/', label: 'Landing page' },
                 { to: '/blog', label: 'Study blog' },
                 { to: '/contact', label: 'Visit the store' },
-                { to: '/dashboard', label: 'My account' },
+                { to: '/account', label: 'My account' },
               ].map((link) => (
                 <li key={link.to}>
                   <Link to={link.to} className={cn('block py-3.5 text-lg font-medium text-store-charcoal', ring)}>
@@ -473,9 +473,6 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
             )}
 
             <div className="mt-7 space-y-3 border-t border-store-line pt-6 text-sm">
-              <Link to="/portal" className={cn('flex h-11 items-center justify-between rounded-lg border border-store-line bg-white px-4 font-medium text-store-charcoal', ring)}>
-                Student &amp; institution portal <span aria-hidden="true">→</span>
-              </Link>
               <a href={STORE.phoneHref} className="flex items-center gap-2 py-1 text-store-charcoal-light">
                 <Phone className="h-4 w-4" aria-hidden="true" /> {STORE.phoneDisplay} · {STORE.hours}
               </a>

@@ -13,6 +13,10 @@ const registerUser = async (req, res) => {
       return res.status(400).json({ message: 'Please provide name, email and password' });
     }
 
+    if (String(password).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+
     if (role === 'admin') {
       return res.status(403).json({ message: 'Administrator accounts cannot be self-registered' });
     }
@@ -86,22 +90,25 @@ const loginUser = async (req, res) => {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
 
-    // Simulated local acceptance if DB offline
-    const fallbackId = `user-${Date.now()}`;
-    res.json({
-      _id: fallbackId,
-      name: email.split('@')[0],
-      email,
-      role: 'customer',
-      token: generateToken(fallbackId, 'customer')
-    });
+    if (process.env.ALLOW_OFFLINE_AUTH === 'true' && process.env.NODE_ENV !== 'production') {
+      const fallbackId = `user-${Date.now()}`;
+      return res.json({
+        _id: fallbackId,
+        name: email.split('@')[0],
+        email,
+        role: 'customer',
+        token: generateToken(fallbackId, 'customer')
+      });
+    }
+
+    return res.status(503).json({ message: 'Database unavailable, please try again shortly.' });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
 // @desc    Admin Portal Login
-// @route   POST /api/auth/admin-login or POST /api/admin/login
+// @route   POST /api/auth/admin-login
 // @access  Public
 const adminLogin = async (req, res) => {
   try {

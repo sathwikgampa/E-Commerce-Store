@@ -1,13 +1,15 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { Toaster } from 'sonner';
+import { SearchX } from 'lucide-react';
+import { EmptyState } from './components/ui/EmptyState';
+import { buttonClasses } from './components/ui/Button';
 
 // Layout & Components
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNavigation from './components/BottomNavigation';
 import { isAdminAuthenticated } from './config/adminAuth';
-import { isCustomerAuthenticated } from './config/userAuth';
 
 // Landing Page (eagerly loaded for fast first impression)
 import LandingPage from './pages/LandingPage';
@@ -23,11 +25,6 @@ const UserLogin = lazy(() => import('./pages/UserLogin'));
 const UserDashboard = lazy(() => import('./pages/UserDashboard'));
 const BlogPage = lazy(() => import('./pages/BlogPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
-
-// Customer & Student Portal Pages (navy & saffron)
-const CustomerPortalLayout = lazy(() => import('./pages/portal/CustomerPortalLayout'));
-const CustomerPortalDashboard = lazy(() => import('./pages/portal/CustomerPortalDashboard'));
-const CustomerPortalLogin = lazy(() => import('./pages/portal/CustomerPortalLogin'));
 
 // Admin Pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
@@ -76,15 +73,6 @@ const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return <>{children}</>;
 };
 
-// Portal pages require a signed-in customer/student session (see config/userAuth.ts)
-const RequirePortal: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const location = useLocation();
-  if (!isCustomerAuthenticated()) {
-    return <Navigate to="/portal/login" replace state={{ from: location.pathname }} />;
-  }
-  return <>{children}</>;
-};
-
 // Storefront shell: Navbar + Footer + mobile tab bar. Checkout gets a focused header.
 const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
@@ -107,9 +95,8 @@ const AppRoutes: React.FC = () => {
   const location = useLocation();
   const isLanding = location.pathname === '/';
 
-  // Admin and Portal routes skip the consumer Navbar/Footer shell
+  // Admin routes skip the consumer Navbar/Footer shell
   const isAdmin = location.pathname.startsWith('/admin');
-  const isPortal = location.pathname.startsWith('/portal');
 
   return (
     <>
@@ -120,22 +107,6 @@ const AppRoutes: React.FC = () => {
         <Routes>
           <Route path="/" element={<LandingPage />} />
         </Routes>
-      ) : isPortal ? (
-        <Suspense fallback={<LoadingFallback tone="navy" />}>
-          <Routes>
-            <Route path="/portal/login" element={<CustomerPortalLogin />} />
-            <Route
-              path="/portal"
-              element={
-                <RequirePortal>
-                  <CustomerPortalLayout />
-                </RequirePortal>
-              }
-            >
-              <Route index element={<CustomerPortalDashboard />} />
-            </Route>
-          </Routes>
-        </Suspense>
       ) : isAdmin ? (
         <Suspense fallback={<LoadingFallback tone="navy" />}>
           <Routes>
@@ -158,7 +129,9 @@ const AppRoutes: React.FC = () => {
                 <Route path="alerts"    element={<LowStockAlerts />} />
                 <Route path="damaged"   element={<DamagedReturned />} />
               </Route>
+              <Route path="*" element={<Navigate to="/admin" replace />} />
             </Route>
+            <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </Suspense>
       ) : (
@@ -170,11 +143,32 @@ const AppRoutes: React.FC = () => {
             <Route path="/cart"       element={<CartPage />} />
             <Route path="/checkout"   element={<CheckoutPage />} />
             <Route path="/contact"    element={<ContactPage />} />
-            <Route path="/login"      element={<UserLogin />} />
-            <Route path="/dashboard"  element={<UserDashboard />} />
-            <Route path="/account"    element={<UserDashboard />} />
-            <Route path="/blog"       element={<BlogPage />} />
+            <Route path="/login"        element={<UserLogin />} />
+            <Route path="/account"      element={<UserDashboard />} />
+            <Route path="/dashboard"    element={<Navigate to="/account" replace />} />
+            <Route path="/portal/login" element={<Navigate to="/login" replace />} />
+            <Route path="/portal/*"     element={<Navigate to="/account" replace />} />
+            <Route path="/portal"       element={<Navigate to="/account" replace />} />
+            <Route path="/blog"         element={<BlogPage />} />
             <Route path="/blog/:id"   element={<BlogPostPage />} />
+            <Route
+              path="*"
+              element={
+                <div className="mx-auto max-w-store px-5 py-16 sm:px-8 lg:px-12">
+                  <EmptyState
+                    icon={<SearchX />}
+                    title="Page not found"
+                    description="The page you’re looking for doesn’t exist or may have moved."
+                    action={
+                      <div className="flex flex-wrap justify-center gap-3">
+                        <Link to="/home" className={buttonClasses('primary')}>Go to storefront</Link>
+                        <Link to="/books" className={buttonClasses('secondary')}>Browse catalog</Link>
+                      </div>
+                    }
+                  />
+                </div>
+              }
+            />
           </Routes>
         </AppShell>
       )}

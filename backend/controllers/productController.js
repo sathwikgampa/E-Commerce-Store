@@ -332,19 +332,53 @@ const getProductById = async (req, res) => {
   }
 };
 
+const ALLOWED_PRODUCT_FIELDS = [
+  'slug',
+  'title',
+  'author',
+  'publisher',
+  'edition',
+  'isbn',
+  'language',
+  'pages',
+  'binding',
+  'curriculum',
+  'features',
+  'price',
+  'originalPrice',
+  'category',
+  'inStock',
+  'stockQuantity',
+  'lowStockThreshold',
+  'rating',
+  'ratingCount',
+  'badge',
+  'image',
+  'description'
+];
+
+const pickProductFields = (body = {}) => {
+  const out = {};
+  for (const key of ALLOWED_PRODUCT_FIELDS) {
+    if (body[key] !== undefined) out[key] = body[key];
+  }
+  return out;
+};
+
 // @desc    Create new product
 // @route   POST /api/products
-// @access  Public / Admin
+// @access  Admin
 const createProduct = async (req, res) => {
   try {
+    const payload = pickProductFields(req.body);
     if (mongoose.connection.readyState === 1) {
-      const product = new Product(req.body);
+      const product = new Product(payload);
       const saved = await product.save();
       return res.status(201).json(saved);
     }
 
     const newProduct = {
-      ...req.body,
+      ...payload,
       _id: `prod-${Date.now()}`,
       createdAt: new Date().toISOString()
     };
@@ -361,17 +395,19 @@ const createProduct = async (req, res) => {
 const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
+    const payload = pickProductFields(req.body);
 
     if (mongoose.connection.readyState === 1) {
+      const opts = { returnDocument: 'after', runValidators: true };
       const updated = mongoose.Types.ObjectId.isValid(id)
-        ? await Product.findByIdAndUpdate(id, req.body, { new: true })
-        : await Product.findOneAndUpdate({ slug: id }, req.body, { new: true });
+        ? await Product.findByIdAndUpdate(id, payload, opts)
+        : await Product.findOneAndUpdate({ slug: id }, payload, opts);
       if (updated) return res.json(updated);
     }
 
-    const index = inMemoryProducts.findIndex((p) => p._id.toString() === id);
+    const index = inMemoryProducts.findIndex((p) => p._id.toString() === id || p.slug === id);
     if (index !== -1) {
-      inMemoryProducts[index] = { ...inMemoryProducts[index], ...req.body };
+      inMemoryProducts[index] = { ...inMemoryProducts[index], ...payload };
       return res.json(inMemoryProducts[index]);
     }
 

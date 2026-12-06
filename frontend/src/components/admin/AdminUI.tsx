@@ -109,9 +109,3 @@ export const table = {
 export const MonoTag: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[12px] text-slate-700">{children}</span>
 );
-
-export const DemoNotice: React.FC<{ children: React.ReactNode; className?: string }> = ({ children, className = '' }) => (
-  <p className={cn('rounded-lg border border-dashed border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-900', className)}>
-    {children}
-  </p>
-);

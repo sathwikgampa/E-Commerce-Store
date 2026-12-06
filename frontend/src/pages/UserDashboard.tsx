@@ -145,8 +145,13 @@ const UserDashboard: React.FC = () => {
                           <p className="text-lg font-semibold tabular">{formatPrice(order.totalAmount)}</p>
                           <p className="text-store-charcoal-light">
                             {order.deliveryType === 'delivery' ? 'Home delivery' : 'Store pickup'} ·{' '}
-                            {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'}
+                            {order.paymentMethod === 'UPI' ? 'UPI' : order.paymentMethod === 'ONLINE' ? 'Online' : 'Cash'}
                           </p>
+                          {order.pickupVerificationCode && order.status !== 'Delivered' && (
+                            <p className="mt-1 font-mono text-[12px] text-store-primary">
+                              Pickup code: {order.pickupVerificationCode}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </li>
@@ -195,7 +200,11 @@ const UserDashboard: React.FC = () => {
                             type="button"
                             disabled={!item.inStock}
                             onClick={() => {
-                              addToCart(item);
+                              const added = addToCart(item);
+                              if (!added) {
+                                toast.error('Maximum available stock reached');
+                                return;
+                              }
                               toast.success('Added to cart', { description: item.title });
                             }}
                             className={buttonClasses('dark', 'sm')}

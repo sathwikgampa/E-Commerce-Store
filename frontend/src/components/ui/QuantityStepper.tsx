@@ -30,7 +30,7 @@ export const QuantityStepper: React.FC<QuantityStepperProps> = ({
     >
       <button
         type="button"
-        onClick={() => onChange(Math.max(min, value - 1))}
+        onClick={() => onChange(Math.max(min, Math.min(max, value - 1)))}
         disabled={value <= min}
         className={cn(btn, 'inline-flex items-center justify-center rounded-l-lg text-fg transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40')}
         aria-label={`Decrease ${label.toLowerCase()}`}

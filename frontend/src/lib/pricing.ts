@@ -4,6 +4,10 @@ export type DeliveryType = 'pickup' | 'delivery';
 
 export const FREE_DELIVERY_THRESHOLD = 500;
 export const HOME_DELIVERY_FEE = 40;
+export const SERVICEABLE_PINCODES = ['503111', '503110', '503114', '503122'] as const;
+
+export const isServiceablePincode = (pincode: string): boolean =>
+  (SERVICEABLE_PINCODES as readonly string[]).includes(pincode.trim());
 
 // Coupon codes the store already advertises (navbar banner, account page)
 export const COUPONS: Record<string, { percent: number; label: string }> = {

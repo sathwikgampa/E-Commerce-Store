@@ -27,7 +27,15 @@ const getPaymentConfig = (req, res) => {
 const createRazorpayOrder = async (req, res) => {
   try {
     const { amount, orderId, receipt } = req.body;
-    const numericAmount = Number(amount);
+    let numericAmount = Number(amount);
+
+    if (orderId && mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(orderId)) {
+      const orderDoc = await Order.findById(orderId);
+      if (!orderDoc) {
+        return res.status(404).json({ message: 'Order not found' });
+      }
+      numericAmount = Number(orderDoc.totalAmount);
+    }
 
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       return res.status(400).json({ message: 'Valid positive amount is required' });
@@ -132,7 +140,7 @@ const verifyRazorpayPayment = async (req, res) => {
           gatewaySignature: razorpay_signature,
           status: 'SUCCESS'
         },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       const targetOrderId = orderId || updatedTxn?.orderId;

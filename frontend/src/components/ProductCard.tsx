@@ -53,7 +53,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   const href = `/book/${product._id}`;
 
   const handleAdd = () => {
-    addToCart(product);
+    const added = addToCart(product);
+    if (!added) {
+      toast.error('Maximum available stock reached');
+      return;
+    }
     toast.success('Added to cart', { description: product.title });
   };
 

@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import { Eye, EyeOff, Heart, Package, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Field, Input } from '../components/ui/Field';
 import { Button } from '../components/ui/Button';
 import { STORE } from '../components/landing/landingData';
-import { loginCustomer, registerCustomer } from '../config/userAuth';
+import { isCustomerAuthenticated, loginCustomer, registerCustomer } from '../config/userAuth';
 import { cn } from '../lib/utils';
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
@@ -19,6 +19,8 @@ const UserLogin: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
+
+  if (isCustomerAuthenticated()) return <Navigate to="/account" replace />;
 
   const validate = (): Errors => {
     const next: Errors = {};
@@ -41,11 +43,11 @@ const UserLogin: React.FC = () => {
       if (isLogin) {
         const profile = await loginCustomer(email, password);
         toast.success(`Welcome back, ${profile.name}!`);
-        navigate('/dashboard');
+        navigate('/account');
       } else {
         const profile = await registerCustomer({ name, email, password });
         toast.success(`Account created — welcome, ${profile.name}!`);
-        navigate('/dashboard');
+        navigate('/account');
       }
     } catch (err: unknown) {
       const msg =
@@ -152,11 +154,6 @@ const UserLogin: React.FC = () => {
             {isLogin ? 'Sign in' : 'Create account'}
           </Button>
         </form>
-
-        <p className="mt-6 text-center text-[13px] text-store-charcoal-light">
-          School or college? Use the{' '}
-          <Link to="/portal/login" className="font-medium text-store-primary underline-offset-4 hover:underline">institution portal</Link>.
-        </p>
       </div>
     </div>
   );

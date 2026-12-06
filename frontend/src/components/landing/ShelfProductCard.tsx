@@ -22,7 +22,11 @@ const ShelfProductCard: React.FC<ShelfProductCardProps> = ({ product, priority =
   const badge = product.badge && !/%|discount/i.test(product.badge) ? product.badge : null;
 
   const handleAdd = () => {
-    addToCart(product);
+    const added = addToCart(product);
+    if (!added) {
+      toast.error('Maximum available stock reached');
+      return;
+    }
     toast.success('Added to cart', { description: product.title });
   };
 

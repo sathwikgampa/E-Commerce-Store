@@ -59,7 +59,26 @@ export const registerCustomer = async (payload: {
   return persistCustomerSession(res.data);
 };
 
-export const getUserToken = (): string | null => localStorage.getItem(USER_TOKEN_KEY);
+const isJwtExpired = (token: string): boolean => {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return true;
+    const decoded = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number };
+    return typeof decoded.exp === 'number' && Date.now() >= decoded.exp * 1000;
+  } catch {
+    return true;
+  }
+};
+
+export const getUserToken = (): string | null => {
+  const token = localStorage.getItem(USER_TOKEN_KEY);
+  if (!token) return null;
+  if (isJwtExpired(token)) {
+    logoutCustomer();
+    return null;
+  }
+  return token;
+};
 
 export const getUserProfile = (): CustomerProfile | null => {
   try {

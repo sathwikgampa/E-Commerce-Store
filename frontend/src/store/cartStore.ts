@@ -3,10 +3,17 @@ import { persist } from 'zustand/middleware';
 import { Product, CartItem } from '../types';
 import { findCoupon, normalizeCoupon } from '../lib/pricing';
 
+export const getProductMaxStock = (product: Product): number => {
+  if (!product.inStock) return 0;
+  if (typeof product.stockQuantity === 'number') return Math.max(0, product.stockQuantity);
+  if (typeof product.stock === 'number') return Math.max(0, product.stock);
+  return 99;
+};
+
 interface CartState {
   items: CartItem[];
   couponCode: string | null;
-  addToCart: (product: Product, quantity?: number) => void;
+  addToCart: (product: Product, quantity?: number) => boolean;
   removeFromCart: (productId: string) => void;
   updateQuantity: (productId: string, quantity: number) => void;
   clearCart: () => void;
@@ -22,20 +29,28 @@ const useCartStore = create<CartState>()(
       couponCode: null,
 
       addToCart: (product, quantity = 1) => {
+        const maxStock = getProductMaxStock(product);
+        if (maxStock <= 0) return false;
+
         const { items } = get();
         const existingItem = items.find((item) => item.product._id === product._id);
 
         if (existingItem) {
+          const nextQty = Math.min(maxStock, existingItem.quantity + Math.max(1, quantity));
+          if (nextQty <= existingItem.quantity) return false;
           set({
             items: items.map((item) =>
               item.product._id === product._id
-                ? { ...item, quantity: item.quantity + quantity }
+                ? { ...item, product, quantity: nextQty }
                 : item
             ),
           });
-        } else {
-          set({ items: [...items, { product, quantity }] });
+          return true;
         }
+
+        const initialQty = Math.min(maxStock, Math.max(1, quantity));
+        set({ items: [...items, { product, quantity: initialQty }] });
+        return true;
       },
 
       removeFromCart: (productId) => {
@@ -44,9 +59,20 @@ const useCartStore = create<CartState>()(
 
       updateQuantity: (productId, quantity) => {
         if (quantity < 1) return;
+        const { items } = get();
+        const target = items.find((item) => item.product._id === productId);
+        if (!target) return;
+
+        const maxStock = getProductMaxStock(target.product);
+        if (maxStock <= 0) {
+          set({ items: items.filter((item) => item.product._id !== productId) });
+          return;
+        }
+
+        const clamped = Math.min(maxStock, Math.floor(quantity));
         set({
-          items: get().items.map((item) =>
-            item.product._id === productId ? { ...item, quantity } : item
+          items: items.map((item) =>
+            item.product._id === productId ? { ...item, quantity: clamped } : item
           ),
         });
       },

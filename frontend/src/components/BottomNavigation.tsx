@@ -25,7 +25,7 @@ const BottomNavigation: React.FC = () => {
     {
       label: 'Account',
       icon: User,
-      to: '/dashboard',
+      to: '/account',
       active: ['/dashboard', '/account', '/login'].includes(pathname),
     },
   ];

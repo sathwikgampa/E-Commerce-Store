@@ -64,9 +64,9 @@ const Footer: React.FC = () => {
             <ul className="mt-4 space-y-2.5">
               <li><Link to="/contact" className={linkCls}>Contact &amp; directions</Link></li>
               <li><Link to="/blog" className={linkCls}>Study blog</Link></li>
-              <li><Link to="/dashboard" className={linkCls}>My account</Link></li>
+              <li><Link to="/account" className={linkCls}>My account</Link></li>
               <li><Link to="/cart" className={linkCls}>Cart</Link></li>
-              <li><Link to="/portal" className={linkCls}>Student &amp; institution portal</Link></li>
+              <li><Link to="/login" className={linkCls}>Sign in</Link></li>
             </ul>
           </nav>
 

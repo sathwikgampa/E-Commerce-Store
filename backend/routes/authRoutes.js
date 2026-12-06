@@ -6,11 +6,13 @@ const {
   adminLogin,
   getUserProfile
 } = require('../controllers/authController');
-const { protect } = require('../middleware/authMiddleware');
+const { protect, authRateLimit } = require('../middleware/authMiddleware');
 
-router.post('/register', registerUser);
-router.post('/login', loginUser);
-router.post('/admin-login', adminLogin);
+const loginLimiter = authRateLimit();
+
+router.post('/register', loginLimiter, registerUser);
+router.post('/login', loginLimiter, loginUser);
+router.post('/admin-login', loginLimiter, adminLogin);
 router.get('/profile', protect, getUserProfile);
 
 module.exports = router;

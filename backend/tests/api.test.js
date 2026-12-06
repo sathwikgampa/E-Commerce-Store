@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
 const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
-const { registerUser } = require('../controllers/authController');
-const { protect, adminOnly } = require('../middleware/authMiddleware');
+const { registerUser, loginUser } = require('../controllers/authController');
+const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
 const { createOrder, getOrders, updateOrderStatus } = require('../controllers/orderController');
 const { getTransactions } = require('../controllers/transactionController');
 const { createProductReview, getProductReviews, markReviewHelpful } = require('../controllers/reviewController');
@@ -80,6 +80,22 @@ describe('Helpers & JWT Auth', () => {
     assert.equal(customerRes.statusCode, 201);
     assert.equal(customerRes.body.role, 'customer');
   });
+
+  it('rejects offline password bypass on login and enforces auth rate limiting', async () => {
+    const loginRes = mockRes();
+    await loginUser({ body: { email: 'user@example.com', password: 'any' } }, loginRes);
+    assert.equal(loginRes.statusCode, 503);
+
+    const limiter = authRateLimit({ windowMs: 60_000, max: 2 });
+    const ipReq = { ip: '10.0.0.99' };
+    let passCount = 0;
+    limiter(ipReq, mockRes(), () => { passCount += 1; });
+    limiter(ipReq, mockRes(), () => { passCount += 1; });
+    const blockedRes = mockRes();
+    limiter(ipReq, blockedRes, () => { passCount += 1; });
+    assert.equal(passCount, 2);
+    assert.equal(blockedRes.statusCode, 429);
+  });
 });
 
 describe('Orders, Foreign-Key Transactions & Pickup Verification', () => {
@@ -133,6 +149,45 @@ describe('Orders, Foreign-Key Transactions & Pickup Verification', () => {
     );
     assert.equal(goodPickup.statusCode, 200);
     assert.equal(goodPickup.body.status, 'Delivered');
+
+    // Out-of-zone pincode is rejected for home delivery
+    const outOfZone = mockRes();
+    await createOrder(
+      {
+        body: {
+          name: 'Remote User',
+          phone: '9876543210',
+          address: '123 Outer Road',
+          pincode: '110001',
+          deliveryType: 'delivery',
+          paymentMethod: 'COD',
+          totalAmount: 250,
+          items: [{ title: 'NCERT Physics Class 12 (Part 1 & 2)', price: 250, quantity: 1 }]
+        }
+      },
+      outOfZone
+    );
+    assert.equal(outOfZone.statusCode, 400);
+
+    // Oversell is rejected with HTTP 400
+    const oversellRes = mockRes();
+    await createOrder(
+      {
+        body: {
+          name: 'Bulk Buyer',
+          phone: '9876543210',
+          address: 'Station Road, Kamareddy',
+          pincode: '503111',
+          deliveryType: 'pickup',
+          paymentMethod: 'COD',
+          totalAmount: 250000,
+          items: [{ product: 'tb-1', title: 'NCERT Physics Class 12 (Part 1 & 2)', price: 250, quantity: 999 }]
+        }
+      },
+      oversellRes
+    );
+    assert.equal(oversellRes.statusCode, 400);
+    assert.match(oversellRes.body.message, /Insufficient stock/i);
   });
 });
 

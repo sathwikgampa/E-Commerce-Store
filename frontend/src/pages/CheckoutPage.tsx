@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -13,11 +13,18 @@ import { Field, Input } from '../components/ui/Field';
 import { Button, buttonClasses } from '../components/ui/Button';
 import { ProductCover } from '../components/ProductCard';
 import { STORE, formatPrice } from '../components/landing/landingData';
-import { DeliveryType, FREE_DELIVERY_THRESHOLD, HOME_DELIVERY_FEE, computeTotals } from '../lib/pricing';
+import {
+  DeliveryType,
+  FREE_DELIVERY_THRESHOLD,
+  HOME_DELIVERY_FEE,
+  SERVICEABLE_PINCODES,
+  computeTotals,
+  isServiceablePincode,
+} from '../lib/pricing';
 import { saveOrder } from '../lib/orderHistory';
 import { cn } from '../lib/utils';
 
-const checkoutSchema = z.object({
+const baseCheckoutSchema = z.object({
   name: z.string().min(3, { message: 'Full name must be at least 3 characters long' }),
   phone: z.string().regex(/^[6-9]\d{9}$/, { message: 'Enter a valid 10-digit Indian mobile number' }),
   email: z.string().email({ message: 'Enter a valid email address' }).optional().or(z.literal('')),
@@ -26,7 +33,18 @@ const checkoutSchema = z.object({
   orderNotes: z.string().optional(),
 });
 
-type CheckoutFormValues = z.infer<typeof checkoutSchema>;
+const buildCheckoutSchema = (deliveryType: DeliveryType) =>
+  baseCheckoutSchema.superRefine((val, ctx) => {
+    if (deliveryType === 'delivery' && !isServiceablePincode(val.pincode)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['pincode'],
+        message: `Home delivery is currently available only in Kamareddy (${SERVICEABLE_PINCODES.join(', ')}). Please select Store Pickup.`,
+      });
+    }
+  });
+
+type CheckoutFormValues = z.infer<typeof baseCheckoutSchema>;
 type PlacedOrder = Order & { _id: string; orderNotes?: string };
 
 interface RazorpayCheckoutInstance {
@@ -128,8 +146,10 @@ const CheckoutPage: React.FC = () => {
   const subtotal = getTotalPrice();
   const totals = computeTotals(subtotal, couponCode, deliveryType);
 
-  const { register, handleSubmit, formState: { errors } } = useForm<CheckoutFormValues>({
-    resolver: zodResolver(checkoutSchema),
+  const resolver = useMemo(() => zodResolver(buildCheckoutSchema(deliveryType)), [deliveryType]);
+
+  const { register, handleSubmit, clearErrors, formState: { errors } } = useForm<CheckoutFormValues>({
+    resolver,
     defaultValues: {
       name: profile?.name ?? '',
       email: profile?.email ?? '',
@@ -138,6 +158,10 @@ const CheckoutPage: React.FC = () => {
       orderNotes: '',
     },
   });
+
+  useEffect(() => {
+    if (deliveryType === 'pickup') clearErrors('pincode');
+  }, [deliveryType, clearErrors]);
 
   // Redirect if cart is empty and no order has just been placed
   useEffect(() => {
@@ -307,7 +331,7 @@ const CheckoutPage: React.FC = () => {
           <Link to="/home" className={buttonClasses('primary', 'lg', true)}>Continue shopping</Link>
         </div>
         <p className="mt-4 text-center text-[13px] text-store-charcoal-light">
-          You can find this order later under <Link to="/dashboard" className="font-medium text-store-primary underline-offset-4 hover:underline">My account</Link>.
+          You can find this order later under <Link to="/account" className="font-medium text-store-primary underline-offset-4 hover:underline">My account</Link>.
         </p>
       </div>
     );

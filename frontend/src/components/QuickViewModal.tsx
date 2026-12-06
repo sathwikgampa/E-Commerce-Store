@@ -9,7 +9,7 @@ import { Badge } from './ui/Badge';
 import { buttonClasses } from './ui/Button';
 import { ProductCover } from './ProductCard';
 import { Product } from '../types';
-import useCartStore from '../store/cartStore';
+import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { cn } from '../lib/utils';
@@ -22,6 +22,7 @@ interface QuickViewModalProps {
 
 const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClose }) => {
   const addToCart = useCartStore((s) => s.addToCart);
+  const cartItems = useCartStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const saved = useWishlistStore((s) => (product ? s.items.some((i) => i._id === product._id) : false));
   const [quantity, setQuantity] = useState(1);
@@ -36,8 +37,16 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   const discount = discountPercent(product);
   const summary = product.description || product.desc;
 
+  const maxStock = getProductMaxStock(product);
+  const inCartQty = cartItems.find((i) => i.product._id === product._id)?.quantity ?? 0;
+  const remainingStock = Math.max(0, maxStock - inCartQty);
+
   const handleAddToCart = () => {
-    addToCart(product, quantity);
+    const added = addToCart(product, quantity);
+    if (!added) {
+      toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
+      return;
+    }
     toast.success(`Added ${quantity} to cart`, { description: product.title });
     onClose();
   };
@@ -94,15 +103,15 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-2.5 border-t border-store-line pt-5 md:mt-auto">
-              <QuantityStepper value={quantity} onChange={setQuantity} />
+              <QuantityStepper value={quantity} max={Math.max(1, remainingStock)} onChange={setQuantity} />
               <button
                 type="button"
                 onClick={handleAddToCart}
-                disabled={!product.inStock}
+                disabled={!product.inStock || maxStock <= 0}
                 className={buttonClasses('primary', 'md', false, 'min-w-[10rem] flex-1')}
               >
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-                {product.inStock ? 'Add to cart' : 'Out of stock'}
+                {product.inStock && maxStock > 0 ? 'Add to cart' : 'Out of stock'}
               </button>
               <button
                 type="button"

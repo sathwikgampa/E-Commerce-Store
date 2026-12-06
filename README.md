@@ -1,67 +1,79 @@
-# Full-Stack E-Commerce Store
+# Sri Thirumala E-Commerce Store
 
-A comprehensive E-Commerce web application built with a modern tech stack. This platform allows users to browse a product catalog, manage their shopping carts, and place orders with options for local store pickup and delivery. It also features a dedicated secure login and an admin layout for store management.
+Full-stack e-commerce storefront, customer account, and store-operations/inventory management platform for **Sri Thirumala Book & Stationery Store** (Station Road, Kamareddy, Telangana).
 
-## 🚀 Features
+## Architecture Overview
 
-- **User Authentication**: Secure user login and registration flows.
-- **Product Catalog**: Beautifully designed, responsive catalog for products and detailed product view pages.
-- **Shopping Cart**: Fully functional cart system using global state management (Zustand).
-- **Checkout Flow**: Simple and intuitive checkout process for end-users.
-- **Admin Dashboard**: Dedicated panels for administrators to securely log in and manage the store.
-- **Responsive Design**: Mobile-first, fully responsive sleek UI built with Tailwind CSS.
-- **Fast Performance**: Powered by Vite and React on the frontend.
+- **`/frontend`** — React 19 + TypeScript + Vite 8 + Tailwind CSS v4 application with:
+  - **Consumer Storefront** (`/`, `/home`, `/books`, `/book/:id`, `/cart`, `/checkout`, `/blog`, `/contact`)
+  - **Unified Customer Auth & Account** (`/login`, `/account`)
+  - **Admin & Inventory Operations Portal** (`/admin/login`, `/admin`, `/admin/inventory/*`)
+- **`/backend`** — Node.js + Express 5 + Mongoose 9 REST API backed by **MongoDB Atlas** (`srithirumala` database) with:
+  - Foreign-key separation between `users` and `transactions` / `orders` / `inventorytransactions` via indexed `userId` / `user` references and ACID session writes
+  - Role-isolated JWT authentication (`customer` / `student` vs. `admin`), auth rate limiting, server-side pricing & Kamareddy pincode validation
+  - Inventory stock deduction, pickup verification codes, product reviews, Razorpay payment verification, and Nodemailer SMTP notifications
 
-## 🛠️ Technology Stack
+## Tech Stack
 
-- **Frontend**: React.js, Vite, Tailwind CSS, Lucide React (Icons), React Router, Zustand (State Management)
-- **Backend**: Node.js, Express
-- **Styling**: Tailwind CSS & customized CSS configuration for smooth modern aesthetics.
+- **Frontend:** React 19, TypeScript 6, Vite 8, Tailwind CSS v4, React Router 7, Zustand 5, TanStack React Query 5, React Hook Form + Zod 4, Framer Motion, Lucide React, Sonner, Playwright
+- **Backend:** Node.js, Express 5, Mongoose 9 (MongoDB Atlas), JSON Web Tokens, bcryptjs, Multer, Nodemailer
 
-## 📂 Project Structure
+## Documentation Index
 
-- `/frontend` - The React application (built with Vite).
-- `/backend` - The Node.js Express server.
+- **[Frontend Guide](frontend/README.md)** — Routes, design tokens, state/API layer, and scripts
+- **[Backend Guide](backend/README.md)** — MongoDB Atlas setup, schemas, API endpoints, security, and seeding
+- **[Test Analysis & Release Readiness](TEST_ANALYSIS_README.md)** — Backend `node:test` + Playwright E2E results, root cause notes, and QA checklist status
+- **[QA Testing Plan](TESTING_PLAN.md)** — Device/browser matrix and manual verification checklist
+- **[Design Docs](STYLE_GUIDE.md)** — [Color Palette](COLOR_PALETTE.md), [User Palette](USER_COLOR_PALETTE.md), and [Admin Palette](ADMIN_COLOR_PALETTE.md)
 
-## 💻 Getting Started
+## Getting Started
 
 ### Prerequisites
+- Node.js (v20+ recommended)
+- A MongoDB Atlas cluster (or local MongoDB instance)
 
-- [Node.js](https://nodejs.org/) installed on your machine.
-- Git installed.
+### 1. Install Dependencies
+```powershell
+npm install
+cd backend; npm install
+cd ../frontend; npm install
+```
 
-### Installation
+### 2. Configure Environment Files
+Copy the example files (never commit `.env`):
+```powershell
+copy backend\.env.example backend\.env
+copy frontend\.env.example frontend\.env
+```
+Fill in `MONGO_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in `backend/.env` (see [backend/README.md](backend/README.md) for Atlas legacy/SRV tips).
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/sathwikgampa/E-Commerce-Store.git
-   ```
+### 3. Seed MongoDB Atlas
+```powershell
+cd backend
+npm run seed
+```
+Seeds the 11 initial products, 2 suppliers, the configured admin user, and opening inventory transactions idempotently.
 
-2. **Navigate to the frontend directory:**
-   ```bash
-   cd E-Commerce-Store/frontend
-   ```
+### 4. Run Locally (Frontend + Backend)
+From the repository root:
+```powershell
+npm run dev
+```
+- Frontend: `http://localhost:5173`
+- Backend API: `http://localhost:5000/api/health`
 
-3. **Install frontend dependencies:**
-   ```bash
-   npm install
-   ```
+### 5. Run Verification Suites
+```powershell
+# Backend unit & integration tests
+cd backend; npm test
 
-4. **Start the frontend development server:**
-   ```bash
-   npm run dev
-   ```
+# Frontend typecheck, lint & production build
+cd frontend; npm run typecheck; npm run lint; npm run build
 
-5. **Navigate to the backend directory:**
-   ```bash
-   cd ../backend
-   ```
+# End-to-End Playwright suite (starts/reuses backend & frontend)
+cd frontend; npm run test:e2e
+```
 
-6. **Start the backend server:**
-   ```bash
-   npm start
-   ```
+## License
 
-## 📜 License
-
-This project is open source and available under the terms of the MIT License.
+MIT License

@@ -119,7 +119,7 @@ const LandingNav: React.FC<LandingNavProps> = ({ categories, onSearchRequest }) 
             <Heart className="h-[19px] w-[19px]" strokeWidth={1.75} />
             <CountBadge count={wishlistCount} />
           </Link>
-          <Link to="/dashboard" className={`${iconButton} max-sm:hidden`} aria-label="Your account">
+          <Link to="/account" className={`${iconButton} max-sm:hidden`} aria-label="Your account">
             <User className="h-[19px] w-[19px]" strokeWidth={1.75} />
           </Link>
           <Link
@@ -191,7 +191,7 @@ const LandingNav: React.FC<LandingNavProps> = ({ categories, onSearchRequest }) 
                 <Heart className="h-4 w-4" strokeWidth={1.75} /> Wishlist{wishlistCount > 0 && ` (${wishlistCount})`}
               </Link>
               <Link
-                to="/dashboard"
+                to="/account"
                 onClick={closeMenu}
                 className={`inline-flex h-11 items-center gap-2 rounded-lg border border-line px-4 text-[14px] font-medium text-ink ${focusRing}`}
               >

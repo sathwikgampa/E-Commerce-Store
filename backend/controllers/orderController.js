@@ -2,6 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const InventoryTransaction = require('../models/InventoryTransaction');
 const Transaction = require('../models/Transaction');
+const { initialProducts } = require('./productController');
 const { generateOrderId } = require('../utils/helpers');
 const { sendOrderConfirmationEmail } = require('../utils/emailService');
 const { addInMemoryTransaction } = require('./transactionController');
@@ -27,46 +28,66 @@ const buildGatewayFromMethod = (paymentMethod) => {
   return 'COD';
 };
 
+const COUPON_PERCENTS = {
+  STUDENT10: 10,
+  KMRFREE: 5
+};
+
+const SERVICEABLE_PINCODES = new Set(['503111', '503110', '503114', '503122']);
+
+const computeServerTotals = (verifiedItems, couponCode, deliveryType) => {
+  const subtotal = verifiedItems.reduce((sum, it) => sum + it.price * it.quantity, 0);
+  const code = couponCode ? String(couponCode).trim().toUpperCase() : '';
+  const percent = COUPON_PERCENTS[code] || 0;
+  const discountAmount = percent > 0 ? Math.round((subtotal * percent) / 100) : 0;
+  const deliveryFee = deliveryType === 'delivery' && subtotal < 500 ? 40 : 0;
+  const totalAmount = Math.max(0, subtotal - discountAmount + deliveryFee);
+  return {
+    couponCode: percent > 0 ? code : null,
+    discountAmount,
+    deliveryFee,
+    totalAmount
+  };
+};
+
 // @desc    Create new order and linked payment transaction
 // @route   POST /api/orders
 // @access  Public (attaches userId FK automatically if authenticated)
 const createOrder = async (req, res) => {
   try {
-    const { name, phone, address, pincode, deliveryType, deliveryFee, couponCode, discountAmount, paymentMethod, items, totalAmount, orderNotes } = req.body;
+    const { name, phone, address, pincode, deliveryType, couponCode, paymentMethod, items, totalAmount, orderNotes } = req.body;
 
-    if (!items || items.length === 0) {
+    if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: 'No order items found in request' });
+    }
+
+    for (const item of items) {
+      const qty = Number(item.quantity);
+      const price = Number(item.price);
+      if (!Number.isFinite(qty) || qty < 1 || !Number.isFinite(price) || price < 0) {
+        return res.status(400).json({ message: 'Invalid item quantity or price' });
+      }
     }
 
     const { userId, userSnapshot } = resolveOrderUser(req);
     const resolvedMethod = paymentMethod || 'COD';
+    const resolvedDelivery = deliveryType === 'delivery' ? 'delivery' : 'pickup';
+
+    if (resolvedDelivery === 'delivery') {
+      const normalizedPin = String(pincode || '').trim();
+      if (!SERVICEABLE_PINCODES.has(normalizedPin)) {
+        return res.status(400).json({
+          message: 'Home delivery is currently available only in Kamareddy (503111, 503110, 503114, 503122). Please select Store Pickup.'
+        });
+      }
+    }
 
     if (mongoose.connection.readyState === 1) {
-      const orderPayload = {
-        user: userId,
-        userSnapshot: { name: userSnapshot.name, phone: userSnapshot.phone, email: userSnapshot.email },
-        name,
-        phone,
-        address,
-        pincode: pincode || '503111',
-        deliveryType: deliveryType || 'pickup',
-        deliveryFee: deliveryFee || 0,
-        couponCode: couponCode || null,
-        discountAmount: discountAmount || 0,
-        orderNotes: orderNotes || '',
-        paymentMethod: resolvedMethod,
-        items,
-        totalAmount,
-        status: 'Pending',
-        pickupVerificationCode: Math.floor(1000 + Math.random() * 9000).toString()
-      };
-
       const persistOrderAndTransaction = async (session = null) => {
         const opts = session ? { session } : {};
-        const order = new Order(orderPayload);
-        await order.save(opts);
+        const verifiedItems = [];
+        const stockAdjustments = [];
 
-        // Deduct product stock and log OUTGOING inventory transactions atomically
         for (const item of items) {
           const itemRef = item.product || item.productId;
           let productDoc = null;
@@ -79,38 +100,94 @@ const createOrder = async (req, res) => {
             productDoc = await Product.findOne({ title: item.title }).session(session);
           }
 
-          if (productDoc) {
-            const qty = Math.max(1, Number(item.quantity) || 1);
-            const prev = productDoc.stockQuantity || 0;
-            const next = Math.max(0, prev - qty);
-            productDoc.stockQuantity = next;
-            productDoc.inStock = next > 0;
-            await productDoc.save(opts);
+          const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+          const authoritativePrice = productDoc ? productDoc.price : Math.max(0, Number(item.price) || 0);
 
-            const invTxn = new InventoryTransaction({
-              userId,
-              product: productDoc._id,
-              productIdString: productDoc.slug || String(productDoc._id),
-              productTitle: productDoc.title,
-              type: 'OUTGOING',
-              quantity: qty,
-              previousStock: prev,
-              newStock: next,
-              unitCost: item.price || productDoc.price,
-              totalValue: (item.price || productDoc.price) * qty,
-              reason: `Order #${order.orderId}`,
-              performedBy: userSnapshot.name || 'Customer Checkout'
-            });
-            await invTxn.save(opts);
+          verifiedItems.push({
+            ...(productDoc ? { product: productDoc._id } : {}),
+            title: productDoc ? productDoc.title : item.title,
+            price: authoritativePrice,
+            quantity: qty,
+            ...(item.image ? { image: item.image } : {})
+          });
+
+          if (productDoc) {
+            stockAdjustments.push({ productDoc, qty, authoritativePrice });
           }
         }
+
+        const orderCode = generateOrderId();
+        const pricing = computeServerTotals(verifiedItems, couponCode, resolvedDelivery);
+
+        for (const { productDoc, qty, authoritativePrice } of stockAdjustments) {
+          const updatedProduct = await Product.findOneAndUpdate(
+            {
+              _id: productDoc._id,
+              inStock: true,
+              stockQuantity: { $gte: qty }
+            },
+            { $inc: { stockQuantity: -qty } },
+            { returnDocument: 'after', ...opts }
+          );
+
+          if (!updatedProduct) {
+            const stockErr = new Error(`Insufficient stock for "${productDoc.title}"`);
+            stockErr.statusCode = 400;
+            throw stockErr;
+          }
+
+          if (updatedProduct.stockQuantity <= 0 && updatedProduct.inStock) {
+            updatedProduct.inStock = false;
+            await updatedProduct.save(opts);
+          }
+
+          const next = updatedProduct.stockQuantity;
+          const prev = next + qty;
+
+          const invTxn = new InventoryTransaction({
+            userId,
+            product: productDoc._id,
+            productIdString: productDoc.slug || String(productDoc._id),
+            productTitle: productDoc.title,
+            type: 'OUTGOING',
+            quantity: qty,
+            previousStock: prev,
+            newStock: next,
+            unitCost: authoritativePrice,
+            totalValue: authoritativePrice * qty,
+            reason: `Order #${orderCode}`,
+            performedBy: userSnapshot.name || 'Customer Checkout'
+          });
+          await invTxn.save(opts);
+        }
+
+        const order = new Order({
+          orderId: orderCode,
+          user: userId,
+          userSnapshot: { name: userSnapshot.name, phone: userSnapshot.phone, email: userSnapshot.email },
+          name,
+          phone,
+          address,
+          pincode: pincode || '503111',
+          deliveryType: resolvedDelivery,
+          deliveryFee: pricing.deliveryFee,
+          couponCode: pricing.couponCode,
+          discountAmount: pricing.discountAmount,
+          orderNotes: orderNotes || '',
+          paymentMethod: resolvedMethod,
+          items: verifiedItems,
+          totalAmount: pricing.totalAmount,
+          status: 'Pending',
+          pickupVerificationCode: Math.floor(1000 + Math.random() * 9000).toString()
+        });
+        await order.save(opts);
 
         const txn = new Transaction({
           userId,
           userSnapshot,
           orderId: order._id,
           orderCode: order.orderId,
-          amount: totalAmount,
+          amount: pricing.totalAmount,
           currency: 'INR',
           type: resolvedMethod === 'COD' ? 'COD_COLLECTION' : 'PAYMENT',
           paymentMethod: resolvedMethod,
@@ -142,6 +219,21 @@ const createOrder = async (req, res) => {
       sendOrderConfirmationEmail({ to: userSnapshot.email || phone, order: savedOrder }).catch(() => {});
 
       return res.status(201).json(savedOrder);
+    }
+
+    // In-memory fallback (enforce stock check against fallback catalog)
+    for (const item of items) {
+      const itemRef = item.product || item.productId;
+      const matched = initialProducts.find(
+        (p) => (itemRef && (p._id === String(itemRef) || p.slug === String(itemRef))) || (item.title && p.title === item.title)
+      );
+      if (matched) {
+        const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+        const available = matched.inStock ? (matched.stockQuantity ?? 0) : 0;
+        if (available < qty) {
+          return res.status(400).json({ message: `Insufficient stock for "${matched.title}"` });
+        }
+      }
     }
 
     // In-memory fallback

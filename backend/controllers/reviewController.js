@@ -129,7 +129,7 @@ const markReviewHelpful = async (req, res) => {
       const updated = await Review.findByIdAndUpdate(
         reviewId,
         { $inc: { helpfulCount: 1 } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (updated) return res.json(updated);
     }

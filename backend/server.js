@@ -14,9 +14,6 @@ const transactionRoutes = require('./routes/transactionRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 
-// Legacy admin login backward compatibility
-const { adminLogin } = require('./controllers/authController');
-
 // Middleware imports
 const { notFound, errorHandler } = require('./middleware/errorMiddleware');
 const { protect, adminOnly } = require('./middleware/authMiddleware');
@@ -25,14 +22,37 @@ const upload = require('./middleware/uploadMiddleware');
 // Initialize app
 const app = express();
 const PORT = process.env.PORT || 5000;
+app.disable('x-powered-by');
 
 // Connect to Database
 connectDB();
 
-// Global Middlewares
-app.use(cors());
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+// Security Headers & CORS
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin) || process.env.NODE_ENV !== 'production') {
+        return callback(null, true);
+      }
+      return callback(new Error('Origin not allowed by CORS'));
+    },
+    credentials: true
+  })
+);
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // Serve uploaded files statically
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
@@ -55,9 +75,6 @@ app.use('/api/inventory', inventoryRoutes);
 app.use('/api/transactions', transactionRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/payments', paymentRoutes);
-
-// Backwards compatibility endpoint for existing admin frontend login
-app.post('/api/admin/login', adminLogin);
 
 // Product Image Upload endpoint
 app.post('/api/upload', protect, adminOnly, upload.single('image'), (req, res) => {

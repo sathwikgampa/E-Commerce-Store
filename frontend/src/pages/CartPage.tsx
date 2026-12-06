@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Check, ShoppingBag, Store, Tag, Trash2, Truck } from 'lucide-react';
 import { toast } from 'sonner';
-import useCartStore from '../store/cartStore';
+import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import { ProductCover } from '../components/ProductCard';
 import { QuantityStepper } from '../components/ui/QuantityStepper';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -82,6 +82,7 @@ const CartPage: React.FC = () => {
                     <QuantityStepper
                       size="sm"
                       value={quantity}
+                      max={getProductMaxStock(product)}
                       onChange={(q) => updateQuantity(product._id, q)}
                       label={`Quantity of ${product.title}`}
                     />

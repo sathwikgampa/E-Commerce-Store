@@ -10,7 +10,8 @@ const resolveUserFromToken = async (token) => {
     return {
       id: decoded.id,
       role: 'admin',
-      email: decoded.email || process.env.ADMIN_EMAIL || 'admin'
+      email: decoded.email || process.env.ADMIN_EMAIL || 'admin',
+      isActive: true
     };
   }
 
@@ -18,18 +19,20 @@ const resolveUserFromToken = async (token) => {
     return await User.findById(decoded.id).select('-password');
   }
 
-  return { id: decoded.id, role: decoded.role || 'customer' };
+  return { id: decoded.id, role: decoded.role || 'customer', isActive: true };
 };
 
 const protect = async (req, res, next) => {
-  let token;
-
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     try {
-      token = req.headers.authorization.split(' ')[1];
-      req.user = await resolveUserFromToken(token);
+      const token = req.headers.authorization.split(' ')[1];
+      const resolved = await resolveUserFromToken(token);
+      if (!resolved || resolved.isActive === false) {
+        return res.status(401).json({ message: 'Not authorized, account inactive or not found' });
+      }
+      req.user = resolved;
       return next();
-    } catch (error) {
+    } catch {
       return res.status(401).json({ message: 'Not authorized, token verification failed' });
     }
   }
@@ -57,4 +60,23 @@ const adminOnly = (req, res, next) => {
   }
 };
 
-module.exports = { protect, optionalAuth, adminOnly };
+const authAttempts = new Map();
+
+const authRateLimit = ({ windowMs = 15 * 60 * 1000, max = 25 } = {}) => (req, res, next) => {
+  const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const entry = authAttempts.get(ip);
+
+  if (!entry || now > entry.resetAt) {
+    authAttempts.set(ip, { count: 1, resetAt: now + windowMs });
+    return next();
+  }
+
+  entry.count += 1;
+  if (entry.count > max) {
+    return res.status(429).json({ message: 'Too many authentication attempts. Please try again later.' });
+  }
+  return next();
+};
+
+module.exports = { protect, optionalAuth, adminOnly, authRateLimit };
