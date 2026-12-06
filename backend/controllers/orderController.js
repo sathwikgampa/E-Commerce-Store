@@ -11,13 +11,13 @@ const mongoose = require('mongoose');
 let inMemoryOrders = [];
 
 const resolveOrderUser = (req) => {
-  const candidateId = req.user?._id || req.user?.id || req.body?.userId || req.body?.user;
+  const candidateId = req.user?._id || req.user?.id;
   const userId = candidateId && mongoose.Types.ObjectId.isValid(candidateId) ? candidateId : null;
   const userSnapshot = {
     name: req.user?.name || req.body?.name || '',
     phone: req.user?.phone || req.body?.phone || '',
     email: req.user?.email || req.body?.email || '',
-    role: req.user?.role || (userId ? 'customer' : 'guest')
+    role: req.user?.role || 'customer'
   };
   return { userId, userSnapshot };
 };
@@ -52,9 +52,13 @@ const computeServerTotals = (verifiedItems, couponCode, deliveryType) => {
 
 // @desc    Create new order and linked payment transaction
 // @route   POST /api/orders
-// @access  Public (attaches userId FK automatically if authenticated)
+// @access  Private (authenticated user required)
 const createOrder = async (req, res) => {
   try {
+    if (!req.user) {
+      return res.status(401).json({ message: 'Please sign in to place an order' });
+    }
+
     const { name, phone, address, pincode, deliveryType, couponCode, paymentMethod, items, totalAmount, orderNotes } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {

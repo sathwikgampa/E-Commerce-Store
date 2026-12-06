@@ -150,10 +150,30 @@ describe('Orders, Foreign-Key Transactions & Pickup Verification', () => {
     assert.equal(goodPickup.statusCode, 200);
     assert.equal(goodPickup.body.status, 'Delivered');
 
+    // Unauthenticated order creation is rejected with HTTP 401
+    const unauthOrder = mockRes();
+    await createOrder(
+      {
+        body: {
+          name: 'Guest User',
+          phone: '9876543210',
+          address: 'Station Road, Kamareddy',
+          pincode: '503111',
+          deliveryType: 'pickup',
+          paymentMethod: 'COD',
+          totalAmount: 250,
+          items: [{ title: 'NCERT Physics Class 12 (Part 1 & 2)', price: 250, quantity: 1 }]
+        }
+      },
+      unauthOrder
+    );
+    assert.equal(unauthOrder.statusCode, 401);
+
     // Out-of-zone pincode is rejected for home delivery
     const outOfZone = mockRes();
     await createOrder(
       {
+        user: { _id: userA, name: 'Student A', phone: '9876543210', email: 'a@example.com', role: 'customer' },
         body: {
           name: 'Remote User',
           phone: '9876543210',
@@ -173,6 +193,7 @@ describe('Orders, Foreign-Key Transactions & Pickup Verification', () => {
     const oversellRes = mockRes();
     await createOrder(
       {
+        user: { _id: userA, name: 'Student A', phone: '9876543210', email: 'a@example.com', role: 'customer' },
         body: {
           name: 'Bulk Buyer',
           phone: '9876543210',

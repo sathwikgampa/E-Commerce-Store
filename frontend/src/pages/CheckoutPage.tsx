@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { AlertCircle, Banknote, Check, CheckCircle2, CreditCard, MessageCircle, QrCode, Store, Truck } from 'lucide-react';
 import useCartStore from '../store/cartStore';
 import { useSubmitOrder, usePaymentConfig, createRazorpayOrder, verifyRazorpayPayment } from '../api/queries';
-import { getUserProfile } from '../config/userAuth';
+import { getUserProfile, isCustomerAuthenticated, logoutCustomer } from '../config/userAuth';
 import { Order } from '../types';
 import { Field, Input } from '../components/ui/Field';
 import { Button, buttonClasses } from '../components/ui/Button';
@@ -152,6 +152,7 @@ const CheckoutPage: React.FC = () => {
     resolver,
     defaultValues: {
       name: profile?.name ?? '',
+      phone: profile?.phone ?? '',
       email: profile?.email ?? '',
       pincode: '503111',
       address: '',
@@ -177,6 +178,12 @@ const CheckoutPage: React.FC = () => {
   };
 
   const onSubmit = (values: CheckoutFormValues) => {
+    if (!isCustomerAuthenticated()) {
+      toast.error('Please sign in to place your order');
+      navigate('/login', { replace: true, state: { from: '/checkout' } });
+      return;
+    }
+
     const orderData: Order & { email?: string } = {
       name: values.name,
       phone: values.phone,
@@ -263,7 +270,15 @@ const CheckoutPage: React.FC = () => {
       },
       onError: (err) => {
         console.error(err);
-        toast.error('We couldn’t place your order. Please try again.');
+        const status = (err as { response?: { status?: number; data?: { message?: string } } })?.response?.status;
+        const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+        if (status === 401) {
+          logoutCustomer();
+          toast.error('Please sign in to place your order');
+          navigate('/login', { replace: true, state: { from: '/checkout' } });
+          return;
+        }
+        toast.error(msg || 'We couldn’t place your order. Please try again.');
       },
     });
   };
@@ -450,7 +465,7 @@ const CheckoutPage: React.FC = () => {
             </div>
             {paymentMethod === 'UPI' && (
               <p className="mt-3 rounded-lg bg-white px-4 py-3 text-[13px] text-store-charcoal-light ring-1 ring-store-line">
-                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">{paymentConfig?.upiId || 'srithirumala@upi'}</strong>. No payment is taken on this page.
+                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">{paymentConfig?.upiId || 'test@upi'}</strong>. No payment is taken on this page.
               </p>
             )}
           </fieldset>

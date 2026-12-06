@@ -38,7 +38,7 @@ const ShelfProductCard: React.FC<ShelfProductCardProps> = ({ product, priority =
   return (
     <article className="group flex flex-col">
       <div className="relative overflow-hidden rounded-xl bg-paper-deep">
-        <Link to={href} tabIndex={-1} aria-hidden="true" className="block">
+        <Link to={href} tabIndex={-1} aria-label={product.title} className="block">
           {product.image ? (
             <img
               src={product.image}

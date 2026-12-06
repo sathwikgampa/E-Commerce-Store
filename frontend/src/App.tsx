@@ -10,6 +10,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNavigation from './components/BottomNavigation';
 import { isAdminAuthenticated } from './config/adminAuth';
+import { isCustomerAuthenticated } from './config/userAuth';
 
 // Landing Page (eagerly loaded for fast first impression)
 import LandingPage from './pages/LandingPage';
@@ -69,6 +70,15 @@ const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   const location = useLocation();
   if (!isAdminAuthenticated()) {
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+  }
+  return <>{children}</>;
+};
+
+// Checkout requires a signed-in customer session (see config/userAuth.ts)
+const RequireCustomer: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation();
+  if (!isCustomerAuthenticated()) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
   return <>{children}</>;
 };
@@ -141,7 +151,14 @@ const AppRoutes: React.FC = () => {
             <Route path="/books"      element={<ProductCatalog />} />
             <Route path="/book/:id"   element={<ProductDetail />} />
             <Route path="/cart"       element={<CartPage />} />
-            <Route path="/checkout"   element={<CheckoutPage />} />
+            <Route
+              path="/checkout"
+              element={
+                <RequireCustomer>
+                  <CheckoutPage />
+                </RequireCustomer>
+              }
+            />
             <Route path="/contact"    element={<ContactPage />} />
             <Route path="/login"        element={<UserLogin />} />
             <Route path="/account"      element={<UserDashboard />} />

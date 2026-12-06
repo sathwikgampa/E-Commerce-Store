@@ -2,7 +2,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { Product, Order, ProductReview, PaymentTransaction } from '../types';
 import { API_URL, API_ORIGIN } from '../config/api';
-import { getAdminAuthHeaders, getCustomerAuthHeaders, getAnyAuthHeaders } from '../config/userAuth';
+import { getAdminAuthHeaders, getCustomerAuthHeaders, getAnyAuthHeaders, isCustomerAuthenticated } from '../config/userAuth';
 
 // High-fidelity fallback catalog representing Sri Thirumala's regional and academic catalog
 export const FALLBACK_PRODUCTS: Product[] = [
@@ -390,27 +390,13 @@ export const useSubmitOrder = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (orderData: Order) => {
-      try {
-        const response = await axios.post(`${API_URL}/orders`, orderData, {
-          headers: getCustomerAuthHeaders(),
-        });
-        return response.data;
-      } catch (error) {
-        console.warn('Backend order submission failed, logging and mock resolving on client side.', error);
-        
-        // Mock save to localStorage for admin simulation
-        const existingOrdersStr = localStorage.getItem('mock_admin_orders') || '[]';
-        const existingOrders = JSON.parse(existingOrdersStr);
-        const newOrder = {
-          ...orderData,
-          _id: `ORD-${Date.now().toString().slice(-6)}`,
-          status: 'Pending',
-          createdAt: new Date().toISOString()
-        };
-        localStorage.setItem('mock_admin_orders', JSON.stringify([newOrder, ...existingOrders]));
-        
-        return newOrder;
+      if (!isCustomerAuthenticated()) {
+        throw new Error('Please sign in to place an order');
       }
+      const response = await axios.post(`${API_URL}/orders`, orderData, {
+        headers: getCustomerAuthHeaders(),
+      });
+      return response.data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });

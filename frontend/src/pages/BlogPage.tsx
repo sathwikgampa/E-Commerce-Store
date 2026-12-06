@@ -89,7 +89,7 @@ const BlogPage: React.FC = () => {
         <>
           {/* Featured */}
           <article className="group mt-10 grid gap-6 lg:grid-cols-12 lg:items-center lg:gap-12">
-            <Link to={`/blog/${featured.slug}`} tabIndex={-1} aria-hidden="true" className="block overflow-hidden rounded-2xl bg-store-muted lg:col-span-7">
+            <Link to={`/blog/${featured.slug}`} tabIndex={-1} aria-label={featured.title} className="block overflow-hidden rounded-2xl bg-store-muted lg:col-span-7">
               <img
                 src={featured.coverImage}
                 alt=""
@@ -119,7 +119,7 @@ const BlogPage: React.FC = () => {
               <div className="mt-8 grid gap-x-8 gap-y-12 md:grid-cols-2 lg:grid-cols-3">
                 {rest.map((post) => (
                   <article key={post.id} className="group flex flex-col">
-                    <Link to={`/blog/${post.slug}`} tabIndex={-1} aria-hidden="true" className="block overflow-hidden rounded-xl bg-store-muted">
+                    <Link to={`/blog/${post.slug}`} tabIndex={-1} aria-label={post.title} className="block overflow-hidden rounded-xl bg-store-muted">
                       <img src={post.coverImage} alt="" loading="lazy" className="aspect-[3/2] w-full object-cover transition-transform duration-700 motion-safe:group-hover:scale-[1.02]" />
                     </Link>
                     <p className="mt-4 text-[12px] font-semibold uppercase tracking-[0.14em] text-store-primary">{post.category}</p>

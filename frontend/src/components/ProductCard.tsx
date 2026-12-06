@@ -117,7 +117,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
     return (
       <article className="group flex gap-4 border-b border-store-line py-5 sm:gap-6">
         <div className="relative w-28 shrink-0 overflow-hidden rounded-lg bg-store-muted sm:w-36">
-          <Link to={href} tabIndex={-1} aria-hidden="true" className="block aspect-square">
+          <Link to={href} tabIndex={-1} aria-label={product.title} className="block aspect-square">
             <ProductCover product={product} priority={priority} className="transition-transform duration-500 motion-safe:group-hover:scale-[1.03]" />
           </Link>
         </div>
@@ -168,7 +168,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   return (
     <article className="group flex flex-col">
       <div className="relative overflow-hidden rounded-xl bg-store-muted">
-        <Link to={href} tabIndex={-1} aria-hidden="true" className="block aspect-square">
+        <Link to={href} tabIndex={-1} aria-label={product.title} className="block aspect-square">
           <ProductCover
             product={product}
             priority={priority}

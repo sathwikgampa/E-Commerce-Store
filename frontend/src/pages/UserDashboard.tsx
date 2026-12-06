@@ -174,7 +174,7 @@ const UserDashboard: React.FC = () => {
               <ul className="divide-y divide-store-line border-y border-store-line">
                 {wishlist.map((item) => (
                   <li key={item._id} className="flex gap-4 py-4">
-                    <Link to={`/book/${item._id}`} tabIndex={-1} aria-hidden="true" className="h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-store-muted">
+                    <Link to={`/book/${item._id}`} tabIndex={-1} aria-label={item.title} className="h-24 w-20 shrink-0 overflow-hidden rounded-lg bg-store-muted">
                       <ProductCover product={item} />
                     </Link>
                     <div className="flex min-w-0 flex-1 flex-col">

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Navigate } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, Heart, Package, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Field, Input } from '../components/ui/Field';
@@ -12,6 +12,8 @@ type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
 
 const UserLogin: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = (location.state as { from?: string } | null)?.from || '/account';
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,7 +22,7 @@ const UserLogin: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
-  if (isCustomerAuthenticated()) return <Navigate to="/account" replace />;
+  if (isCustomerAuthenticated()) return <Navigate to={redirectTo} replace />;
 
   const validate = (): Errors => {
     const next: Errors = {};
@@ -43,11 +45,11 @@ const UserLogin: React.FC = () => {
       if (isLogin) {
         const profile = await loginCustomer(email, password);
         toast.success(`Welcome back, ${profile.name}!`);
-        navigate('/account');
+        navigate(redirectTo, { replace: true });
       } else {
         const profile = await registerCustomer({ name, email, password });
         toast.success(`Account created — welcome, ${profile.name}!`);
-        navigate('/account');
+        navigate(redirectTo, { replace: true });
       }
     } catch (err: unknown) {
       const msg =
@@ -108,7 +110,11 @@ const UserLogin: React.FC = () => {
           {isLogin ? 'Welcome back' : 'Create your account'}
         </h1>
         <p className="mt-2 text-[15px] text-store-charcoal-light">
-          {isLogin ? 'Sign in to see your orders, pickups and saved books.' : 'Save textbooks and keep track of your orders.'}
+          {redirectTo === '/checkout'
+            ? 'Sign in or create an account to continue to checkout and place your order.'
+            : isLogin
+              ? 'Sign in to see your orders, pickups and saved books.'
+              : 'Save textbooks and keep track of your orders.'}
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">

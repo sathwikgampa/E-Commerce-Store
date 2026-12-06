@@ -9,6 +9,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Button, buttonClasses } from '../components/ui/Button';
 import { formatPrice } from '../components/landing/landingData';
 import { FREE_DELIVERY_THRESHOLD, HOME_DELIVERY_FEE, computeTotals, findCoupon } from '../lib/pricing';
+import { isCustomerAuthenticated } from '../config/userAuth';
 
 const CartPage: React.FC = () => {
   const { items, removeFromCart, updateQuantity, getTotalPrice, couponCode, applyCoupon, removeCoupon } = useCartStore();
@@ -61,7 +62,7 @@ const CartPage: React.FC = () => {
           <ul className="divide-y divide-store-line border-y border-store-line">
             {items.map(({ product, quantity }) => (
               <li key={product._id} className="flex gap-4 py-5 sm:gap-6">
-                <Link to={`/book/${product._id}`} tabIndex={-1} aria-hidden="true" className="block h-28 w-24 shrink-0 overflow-hidden rounded-lg bg-store-muted sm:h-32 sm:w-28">
+                <Link to={`/book/${product._id}`} tabIndex={-1} aria-label={product.title} className="block h-28 w-24 shrink-0 overflow-hidden rounded-lg bg-store-muted sm:h-32 sm:w-28">
                   <ProductCover product={product} />
                 </Link>
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -173,8 +174,13 @@ const CartPage: React.FC = () => {
             </dl>
 
             <Link to="/checkout" className={buttonClasses('primary', 'lg', true, 'mt-6')}>
-              Checkout <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              {isCustomerAuthenticated() ? 'Checkout' : 'Sign in to checkout'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+            {!isCustomerAuthenticated() && (
+              <p className="mt-2 text-center text-[12px] text-store-charcoal-light">
+                Sign in or create an account to place your order.
+              </p>
+            )}
 
             <ul className="mt-5 space-y-2.5 text-[13px] text-store-charcoal-light">
               <li className="flex gap-2.5">

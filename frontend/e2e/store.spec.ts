@@ -37,6 +37,19 @@ test.describe('1. Product Discovery & Edge Cases', () => {
 
     await page.locator('#catalog-sort').selectOption('price-high');
     await expect(page.locator('#catalog-sort')).toHaveValue('price-high');
+
+    // Quick View dialog opens centered within viewport and can be closed
+    const firstCard = page.locator('section[aria-label="Products"] article').first();
+    await firstCard.hover();
+    await firstCard.getByRole('button', { name: /quick view/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThan(0);
+    expect(box!.y).toBeGreaterThan(0);
+    await dialog.getByRole('button', { name: /close/i }).click();
+    await expect(dialog).toBeHidden();
   });
 });
 
@@ -91,6 +104,17 @@ test.describe('3. Checkout & Local Delivery Validation (COD Only)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
+
+    // Unauthenticated user clicking checkout is redirected to /login and returned after sign-up
+    await page.goto('/checkout');
+    await expect(page).toHaveURL(/\/login/);
+    const uniqueEmail = `qa.checkout.${Date.now()}@example.com`;
+    await page.getByRole('tab', { name: /create account/i }).click();
+    await page.getByLabel(/full name/i).fill('QA Checkout Buyer');
+    await page.getByLabel(/email address/i).fill(uniqueEmail);
+    await page.getByLabel(/^password/i).fill('QaPass@123');
+    await page.getByRole('button', { name: /create account/i }).click();
+    await expect(page).toHaveURL(/\/checkout/);
   });
 
   test('validates required fields, Kamareddy pincodes, and calculates coupon + delivery fees', async ({ page }) => {
@@ -216,6 +240,22 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
     const adminApiRes = await request.get(`${API_URL}/inventory/stats`);
     expect(adminApiRes.status()).toBe(401);
 
+    // Unauthenticated users cannot access /checkout UI or POST /api/orders API
+    await page.goto('/checkout');
+    await expect(page).toHaveURL(/\/login/);
+
+    const guestOrderRes = await request.post(`${API_URL}/orders`, {
+      data: {
+        name: 'Guest Attacker',
+        phone: '9876543210',
+        address: 'Kamareddy',
+        paymentMethod: 'COD',
+        totalAmount: 250,
+        items: [{ title: 'NCERT Physics Class 12 (Part 1 & 2)', price: 250, quantity: 1 }],
+      },
+    });
+    expect(guestOrderRes.status()).toBe(401);
+
     const escRes = await request.post(`${API_URL}/auth/register`, {
       data: { name: 'Bad Actor', email: `bad.${Date.now()}@example.com`, password: 'password123', role: 'admin' },
     });
@@ -265,6 +305,13 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
     await page.goto('/checkout');
+    await expect(page).toHaveURL(/\/login/);
+    await page.getByRole('tab', { name: /create account/i }).click();
+    await page.getByLabel(/full name/i).fill('QA XSS Buyer');
+    await page.getByLabel(/email address/i).fill(`qa.xss.${Date.now()}@example.com`);
+    await page.getByLabel(/^password/i).fill('QaPass@123');
+    await page.getByRole('button', { name: /create account/i }).click();
+    await expect(page).toHaveURL(/\/checkout/);
 
     await page.getByLabel(/full name/i).fill(`QA XSS ${xssPayload}`);
     await page.getByLabel(/mobile number/i).fill('9876543210');

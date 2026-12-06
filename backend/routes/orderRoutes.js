@@ -6,11 +6,11 @@ const {
   getOrderById,
   updateOrderStatus
 } = require('../controllers/orderController');
-const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
+const { protect, adminOnly } = require('../middleware/authMiddleware');
 
 router.route('/')
   .get(protect, getOrders)
-  .post(optionalAuth, createOrder);
+  .post(protect, createOrder);
 
 router.route('/:id')
   .get(protect, getOrderById);
