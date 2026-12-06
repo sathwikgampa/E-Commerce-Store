@@ -87,7 +87,7 @@
   --color-neutral-800: #1E293B;
   --color-neutral-900: #0F172A;
 
-  /* Legacy user-side palette (USER_COLOR_PALETTE.md) */
+  /* Legacy user-side palette aliases */
   --color-user-primary: #FFF7F5;
   --color-user-secondary: #F7F7F7;
   --color-user-bg: #FFFFFF;

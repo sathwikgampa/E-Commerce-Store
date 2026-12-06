@@ -5,4 +5,8 @@ node_modules
 backend/.env
 frontend/.env
 dist/
+test-results/
+playwright-report/
+blob-report/
+backend/uploads/*
 .DS_Store

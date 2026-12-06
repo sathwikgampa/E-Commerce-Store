@@ -24,7 +24,7 @@ Full-stack e-commerce storefront, customer account, and store-operations/invento
 - **[Backend Guide](backend/README.md)** — MongoDB Atlas setup, schemas, API endpoints, security, and seeding
 - **[Test Analysis & Release Readiness](TEST_ANALYSIS_README.md)** — Backend `node:test` + Playwright E2E results, root cause notes, and QA checklist status
 - **[QA Testing Plan](TESTING_PLAN.md)** — Device/browser matrix and manual verification checklist
-- **[Design Docs](STYLE_GUIDE.md)** — [Color Palette](COLOR_PALETTE.md), [User Palette](USER_COLOR_PALETTE.md), and [Admin Palette](ADMIN_COLOR_PALETTE.md)
+- **[Design Tokens](frontend/src/index.css)** — Storefront & Admin theme tokens (see [`.agents/AGENTS.md`](.agents/AGENTS.md))
 
 ## Getting Started
 

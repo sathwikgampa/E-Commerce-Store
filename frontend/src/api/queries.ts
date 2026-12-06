@@ -417,17 +417,11 @@ export const useOrders = (scope: 'admin' | 'customer' | 'any' = 'any') => {
             : getAnyAuthHeaders();
 
       if (!headers.Authorization) {
-        const localOrdersStr = localStorage.getItem('mock_admin_orders') || '[]';
-        return JSON.parse(localOrdersStr);
+        return [];
       }
 
-      try {
-        const response = await axios.get(`${API_URL}/orders`, { headers });
-        return response.data;
-      } catch {
-        const localOrdersStr = localStorage.getItem('mock_admin_orders') || '[]';
-        return JSON.parse(localOrdersStr);
-      }
+      const response = await axios.get(`${API_URL}/orders`, { headers });
+      return response.data;
     }
   });
 };

@@ -140,7 +140,7 @@ const AdminDashboard: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
   const { data: initialProducts = [], isLoading: productsLoading } = useProducts();
-  const { data: initialOrders = [], isLoading: ordersLoading, refetch: refetchOrders } = useOrders('admin');
+  const { data: orders = [], isLoading: ordersLoading } = useOrders('admin');
   const { data: transactions = [], isLoading: txnsLoading } = useTransactions();
   const createProductMutation = useCreateProduct();
   const updateProductMutation = useUpdateProduct();
@@ -152,20 +152,6 @@ const AdminDashboard: React.FC = () => {
 
   const [customProducts, setCustomProducts] = useState<Product[]>([]);
   const allProducts = useMemo(() => [...customProducts, ...initialProducts], [customProducts, initialProducts]);
-
-  const orders = useMemo(() => {
-    if (initialOrders.length > 0) return initialOrders;
-    const stored = localStorage.getItem('mock_admin_orders');
-    if (stored) {
-      try {
-        const parsed: Order[] = JSON.parse(stored);
-        if (parsed.length > 0) return parsed;
-      } catch {
-        // ignore malformed cache
-      }
-    }
-    return initialOrders;
-  }, [initialOrders]);
 
   const pendingPickups = orders.filter((o) => o.status === 'Pending' || o.status === 'Confirmed');
   const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
@@ -209,19 +195,13 @@ const AdminDashboard: React.FC = () => {
     [transactions, txnFilter]
   );
 
-  const writeOrders = (updater: (list: Order[]) => Order[]) => {
-    const existing: Order[] = JSON.parse(localStorage.getItem('mock_admin_orders') || JSON.stringify(orders));
-    localStorage.setItem('mock_admin_orders', JSON.stringify(updater(existing)));
-    refetchOrders();
-  };
-
   const updateOrderStatus = async (orderId: string, newStatus: Status) => {
     try {
       await updateOrderStatusMutation.mutateAsync({ orderId, status: newStatus });
       toast.success(`Order #${orderId.slice(-6)} marked as ${STATUS_BADGE[newStatus].label.toLowerCase()}`);
-    } catch {
-      writeOrders((list) => list.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)));
-      toast.success(`Order #${orderId.slice(-6)} marked as ${STATUS_BADGE[newStatus].label.toLowerCase()}`);
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Could not update order status');
     }
   };
 
@@ -249,21 +229,8 @@ const AdminDashboard: React.FC = () => {
       toast.success(`Order #${pickupOrder.orderId || orderId.slice(-6)} handed over to ${pickupOrder.name}`);
       setPickupOrder(null);
     } catch (err: unknown) {
-      const status = (err as { response?: { status?: number; data?: { message?: string } } })?.response?.status;
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
-      if (status === 400 && msg) {
-        setVerificationError(msg);
-        return;
-      }
-      writeOrders((list) =>
-        list.map((o) =>
-          o._id === orderId
-            ? { ...o, status: 'Delivered' as const, isPaid: true }
-            : o
-        )
-      );
-      toast.success(`Order #${pickupOrder.orderId || orderId.slice(-6)} handed over to ${pickupOrder.name}`);
-      setPickupOrder(null);
+      setVerificationError(msg || 'Could not verify pickup. Please check the code and try again.');
     }
   };
 
