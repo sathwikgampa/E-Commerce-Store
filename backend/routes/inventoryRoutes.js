@@ -9,6 +9,9 @@ const {
   getSuppliers,
   createSupplier
 } = require('../controllers/inventoryController');
+const { protect, adminOnly } = require('../middleware/authMiddleware');
+
+router.use(protect, adminOnly);
 
 router.get('/stats', getDashboardStats);
 router.get('/transactions', getTransactions);

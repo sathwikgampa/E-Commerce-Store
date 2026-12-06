@@ -314,12 +314,16 @@ const getProductById = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(id)) {
-      const product = await Product.findById(id);
-      if (product) return res.json(product);
+    if (mongoose.connection.readyState === 1) {
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        const product = await Product.findById(id);
+        if (product) return res.json(product);
+      }
+      const bySlug = await Product.findOne({ slug: id });
+      if (bySlug) return res.json(bySlug);
     }
 
-    const found = inMemoryProducts.find((p) => p._id.toString() === id);
+    const found = inMemoryProducts.find((p) => p._id.toString() === id || p.slug === id);
     if (found) return res.json(found);
 
     res.status(404).json({ message: 'Product not found' });
@@ -358,8 +362,10 @@ const updateProduct = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(id)) {
-      const updated = await Product.findByIdAndUpdate(id, req.body, { new: true });
+    if (mongoose.connection.readyState === 1) {
+      const updated = mongoose.Types.ObjectId.isValid(id)
+        ? await Product.findByIdAndUpdate(id, req.body, { new: true })
+        : await Product.findOneAndUpdate({ slug: id }, req.body, { new: true });
       if (updated) return res.json(updated);
     }
 
@@ -382,8 +388,12 @@ const deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(id)) {
-      await Product.findByIdAndDelete(id);
+    if (mongoose.connection.readyState === 1) {
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        await Product.findByIdAndDelete(id);
+      } else {
+        await Product.findOneAndDelete({ slug: id });
+      }
       return res.json({ message: 'Product deleted successfully' });
     }
 
@@ -395,6 +405,7 @@ const deleteProduct = async (req, res) => {
 };
 
 module.exports = {
+  initialProducts,
   getProducts,
   getProductById,
   createProduct,

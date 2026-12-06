@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, PackageMinus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProducts } from '../../../api/queries';
+import { useAddOutgoingStock } from '../../../api/inventoryQueries';
 import { useInventoryStore } from '../../../store/inventoryStore';
 import { StatusBadge } from '../../../components/inventory/StockBadge';
 import { Panel, table } from '../../../components/admin/AdminUI';
@@ -49,7 +50,8 @@ const todayISO = () => new Date().toISOString().split('T')[0];
 
 const OutgoingStock: React.FC = () => {
   const { data: products = [] } = useProducts();
-  const { addOutgoingStock, ensureProductStock } = useInventoryStore();
+  const { ensureProductStock } = useInventoryStore();
+  const addOutgoingMutation = useAddOutgoingStock();
   const stockMap = useInventoryStore((s) => s.stockMap);
   const transactions = useInventoryStore((s) => s.transactions);
   const [pending, setPending] = useState<FormOutput | null>(null);
@@ -86,17 +88,18 @@ const OutgoingStock: React.FC = () => {
     setPending(data);
   };
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!pending) return;
-    const result = addOutgoingStock(pending);
-    if (!result.success) {
-      toast.error(result.error);
-    } else {
-      setLastTxn(result.transaction);
-      toast.success(`Removed ${pending.quantity} × ${result.transaction.productTitle}`, { description: pending.reason });
+    try {
+      const txn = await addOutgoingMutation.mutateAsync(pending);
+      setLastTxn(txn);
+      toast.success(`Removed ${pending.quantity} × ${txn.productTitle}`, { description: pending.reason });
       reset({ date: todayISO(), handledBy: pending.handledBy, productId: '', remarks: '', reason: '' as unknown as OutgoingReason });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to remove stock');
+    } finally {
+      setPending(null);
     }
-    setPending(null);
   };
 
   const pendingRecord = pending ? stockMap[pending.productId] : undefined;

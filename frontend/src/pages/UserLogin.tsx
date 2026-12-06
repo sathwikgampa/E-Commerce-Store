@@ -5,9 +5,10 @@ import { toast } from 'sonner';
 import { Field, Input } from '../components/ui/Field';
 import { Button } from '../components/ui/Button';
 import { STORE } from '../components/landing/landingData';
+import { loginCustomer, registerCustomer } from '../config/userAuth';
 import { cn } from '../lib/utils';
 
-type Errors = Partial<Record<'name' | 'email' | 'password', string>>;
+type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
 
 const UserLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -16,6 +17,7 @@ const UserLogin: React.FC = () => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
   const validate = (): Errors => {
@@ -24,22 +26,34 @@ const UserLogin: React.FC = () => {
     if (!email.trim()) next.email = 'Enter your email address.';
     else if (!/^\S+@\S+\.\S+$/.test(email)) next.email = 'Enter a valid email address.';
     if (!password) next.password = 'Enter your password.';
+    else if (!isLogin && password.length < 6) next.password = 'Password must be at least 6 characters.';
     return next;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const found = validate();
     setErrors(found);
     if (Object.keys(found).length) return;
 
-    if (isLogin) {
-      toast.success('Welcome back to Sri Thirumala Store!');
-      navigate('/dashboard');
-    } else {
-      toast.success('Account created', { description: 'You can now sign in using your credentials.' });
-      setIsLogin(true);
-      setPassword('');
+    setIsSubmitting(true);
+    try {
+      if (isLogin) {
+        const profile = await loginCustomer(email, password);
+        toast.success(`Welcome back, ${profile.name}!`);
+        navigate('/dashboard');
+      } else {
+        const profile = await registerCustomer({ name, email, password });
+        toast.success(`Account created — welcome, ${profile.name}!`);
+        navigate('/dashboard');
+      }
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        (isLogin ? 'Invalid email or password.' : 'Could not create account.');
+      setErrors({ form: msg });
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -96,6 +110,11 @@ const UserLogin: React.FC = () => {
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
+          {errors.form && (
+            <div role="alert" className="rounded-lg bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-800 ring-1 ring-rose-200">
+              {errors.form}
+            </div>
+          )}
           {!isLogin && (
             <Field label="Full name" required error={errors.name}>
               {(a) => <Input {...a} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} />}
@@ -129,7 +148,7 @@ const UserLogin: React.FC = () => {
               </div>
             )}
           </Field>
-          <Button type="submit" size="lg" fullWidth>
+          <Button type="submit" size="lg" fullWidth isLoading={isSubmitting}>
             {isLogin ? 'Sign in' : 'Create account'}
           </Button>
         </form>

@@ -3,7 +3,7 @@ import { useNavigate, Link, Navigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { VenkateshwaraNamamIcon } from '../../components/icons/VenkateshwaraIcons';
-import { verifyAdminCredentials, createAdminSession, isAdminAuthenticated } from '../../config/adminAuth';
+import { loginAdmin, isAdminAuthenticated } from '../../config/adminAuth';
 import { Field, Input } from '../../components/ui/Field';
 import { Button } from '../../components/ui/Button';
 
@@ -20,7 +20,7 @@ const AdminLogin: React.FC = () => {
 
   if (isAdminAuthenticated()) return <Navigate to={from} replace />;
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!username.trim() || !password) {
       setAuthError('Enter your administrator ID and password.');
@@ -29,16 +29,14 @@ const AdminLogin: React.FC = () => {
     setIsLoading(true);
     setAuthError(null);
 
-    setTimeout(() => {
-      if (verifyAdminCredentials(username, password)) {
-        createAdminSession();
-        toast.success('Signed in');
-        navigate(from, { replace: true });
-      } else {
-        setAuthError('Those credentials are not recognised. Check the ID and password and try again.');
-        setIsLoading(false);
-      }
-    }, 400);
+    try {
+      await loginAdmin(username, password);
+      toast.success('Signed in');
+      navigate(from, { replace: true });
+    } catch {
+      setAuthError('Those credentials are not recognised. Check the ID and password and try again.');
+      setIsLoading(false);
+    }
   };
 
   return (

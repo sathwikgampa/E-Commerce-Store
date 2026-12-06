@@ -13,18 +13,25 @@ const registerUser = async (req, res) => {
       return res.status(400).json({ message: 'Please provide name, email and password' });
     }
 
+    if (role === 'admin') {
+      return res.status(403).json({ message: 'Administrator accounts cannot be self-registered' });
+    }
+
+    const safeRole = role === 'student' ? 'student' : 'customer';
+    const normalizedEmail = String(email).trim().toLowerCase();
+
     if (mongoose.connection.readyState === 1) {
-      const userExists = await User.findOne({ email });
+      const userExists = await User.findOne({ email: normalizedEmail });
       if (userExists) {
         return res.status(400).json({ message: 'An account with this email already exists' });
       }
 
       const user = await User.create({
         name,
-        email,
+        email: normalizedEmail,
         password,
         phone: phone || '',
-        role: role || 'customer'
+        role: safeRole
       });
 
       return res.status(201).json({
@@ -41,9 +48,9 @@ const registerUser = async (req, res) => {
     return res.status(201).json({
       _id: fallbackId,
       name,
-      email,
-      role: role || 'customer',
-      token: generateToken(fallbackId, role || 'customer')
+      email: normalizedEmail,
+      role: safeRole,
+      token: generateToken(fallbackId, safeRole)
     });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -62,8 +69,12 @@ const loginUser = async (req, res) => {
     }
 
     if (mongoose.connection.readyState === 1) {
-      const user = await User.findOne({ email }).select('+password');
+      const normalizedEmail = String(email).trim().toLowerCase();
+      const user = await User.findOne({ email: normalizedEmail }).select('+password');
       if (user && (await user.matchPassword(password))) {
+        if (user.role === 'admin') {
+          return res.status(403).json({ message: 'Administrator accounts must sign in through the staff admin portal.' });
+        }
         return res.json({
           _id: user._id,
           name: user.name,
@@ -96,24 +107,28 @@ const adminLogin = async (req, res) => {
   try {
     const { email, password } = req.body;
 
-    // Check configured environment credentials or backwards-compatible demo defaults
-    const validCredentials =
-      (email === (process.env.ADMIN_EMAIL || 'admin@srithirumala.com') &&
-        password === (process.env.ADMIN_PASSWORD || 'SriThirumala@2025!')) ||
-      (email === 'admin@bookstore.com' && password === 'admin123');
+    const envEmail = process.env.ADMIN_EMAIL;
+    const envPassword = process.env.ADMIN_PASSWORD;
 
-    if (validCredentials) {
+    // Check configured environment credentials from backend/.env
+    const validEnvCredentials =
+      Boolean(envEmail && envPassword) &&
+      email?.trim().toLowerCase() === envEmail.trim().toLowerCase() &&
+      password === envPassword;
+
+    if (validEnvCredentials) {
       const token = generateToken('admin-primary', 'admin');
       return res.json({
         token,
         message: 'Admin authorization successful',
-        user: { email, role: 'admin' }
+        user: { email: envEmail, role: 'admin' }
       });
     }
 
     // Check database if present
     if (mongoose.connection.readyState === 1) {
-      const dbAdmin = await User.findOne({ email, role: 'admin' }).select('+password');
+      const normalizedEmail = String(email || '').trim().toLowerCase();
+      const dbAdmin = await User.findOne({ email: normalizedEmail, role: 'admin' }).select('+password');
       if (dbAdmin && (await dbAdmin.matchPassword(password))) {
         return res.json({
           token: generateToken(dbAdmin._id, 'admin'),

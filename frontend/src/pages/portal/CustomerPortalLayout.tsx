@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { VenkateshwaraNamamIcon } from '../../components/icons/VenkateshwaraIcons';
 import { STORE } from '../../components/landing/landingData';
+import { getUserProfile, logoutCustomer } from '../../config/userAuth';
 import { cn } from '../../lib/utils';
 
 const NAV = [
@@ -44,6 +45,12 @@ const CustomerPortalLayout: React.FC = () => {
   const currentTab = new URLSearchParams(location.search).get('tab') || 'overview';
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('stm_portal_collapsed') === '1');
+  const profile = getUserProfile();
+  const initials = (profile?.name || 'ST')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? '')
+    .join('') || 'ST';
 
   useEffect(() => setMobileOpen(false), [location.pathname, location.search]);
   useEffect(() => {
@@ -65,6 +72,7 @@ const CustomerPortalLayout: React.FC = () => {
   };
 
   const handleLogout = () => {
+    logoutCustomer();
     localStorage.removeItem('customer_token');
     toast.success('Signed out of the portal');
     navigate('/portal/login');
@@ -201,11 +209,11 @@ const CustomerPortalLayout: React.FC = () => {
             <span className="hidden text-[13px] text-slate-500 lg:inline">Station Road counter · {STORE.hours}</span>
             <div className="flex items-center gap-2.5 rounded-lg border border-admin-line py-1 pl-1 pr-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-md bg-saffron text-[12px] font-bold text-[#1F1300]" aria-hidden="true">
-                SK
+                {initials}
               </span>
               <span className="hidden leading-tight sm:block">
-                <span className="block text-[13px] font-semibold text-slate-900">Dr. S. K. Sharma</span>
-                <span className="block text-[11px] text-slate-500">Institutional Member</span>
+                <span className="block text-[13px] font-semibold text-slate-900">{profile?.name || 'Student Member'}</span>
+                <span className="block text-[11px] text-slate-500">{profile?.email || 'Portal Member'}</span>
               </span>
             </div>
           </div>

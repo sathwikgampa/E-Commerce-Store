@@ -56,6 +56,12 @@ const InventoryTransactionSchema = new mongoose.Schema(
       type: String,
       default: ''
     },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      index: true,
+      default: null
+    },
     performedBy: {
       type: String,
       default: 'Admin'
@@ -69,5 +75,8 @@ const InventoryTransactionSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+InventoryTransactionSchema.index({ product: 1, createdAt: -1 });
+InventoryTransactionSchema.index({ userId: 1, createdAt: -1 });
 
 module.exports = mongoose.model('InventoryTransaction', InventoryTransactionSchema);

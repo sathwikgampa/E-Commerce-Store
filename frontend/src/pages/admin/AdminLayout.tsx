@@ -17,8 +17,9 @@ import {
   X,
 } from 'lucide-react';
 import { VenkateshwaraNamamIcon } from '../../components/icons/VenkateshwaraIcons';
+import { useSyncInventoryFromBackend } from '../../api/inventoryQueries';
 import { useInventoryStore } from '../../store/inventoryStore';
-import { ADMIN_CONFIG, clearAdminSession } from '../../config/adminAuth';
+import { getAdminEmail, clearAdminSession } from '../../config/adminAuth';
 import { cn } from '../../lib/utils';
 
 const INVENTORY_NAV = [
@@ -43,6 +44,7 @@ const AdminLayout: React.FC = () => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useSyncInventoryFromBackend();
   const stockMap = useInventoryStore((s) => s.stockMap);
   const alertCount = useMemo(
     () => Object.values(stockMap).filter((r) => r.status !== 'In Stock').length,
@@ -204,7 +206,7 @@ const AdminLayout: React.FC = () => {
               <DropdownMenu.Content align="end" sideOffset={6} className="app-admin z-50 w-60 rounded-lg border border-admin-line bg-white p-1 shadow-pop animate-fade-up">
                 <div className="px-3 py-2 text-[13px]">
                   <p className="font-medium text-slate-900">Signed in as</p>
-                  <p className="truncate text-slate-500">{ADMIN_CONFIG.username}</p>
+                  <p className="truncate text-slate-500">{getAdminEmail()}</p>
                 </div>
                 <DropdownMenu.Separator className="my-1 h-px bg-admin-line" />
                 <DropdownMenu.Item asChild>

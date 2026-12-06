@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, Check, CheckCircle2, Pencil, X, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSetLowStockThreshold } from '../../../api/inventoryQueries';
 import { useInventoryStore } from '../../../store/inventoryStore';
 import { StatusBadge } from '../../../components/inventory/StockBadge';
 import { Panel, StatTile, MonoTag, table } from '../../../components/admin/AdminUI';
@@ -14,7 +15,7 @@ const ORDER = { 'Out of Stock': 0, 'Low Stock': 1, 'In Stock': 2 } as const;
 
 const LowStockAlerts: React.FC = () => {
   const stockMap = useInventoryStore((s) => s.stockMap);
-  const setLowStockThreshold = useInventoryStore((s) => s.setLowStockThreshold);
+  const thresholdMutation = useSetLowStockThreshold();
 
   const [showAll, setShowAll] = useState(false);
   const [search, setSearch] = useState('');
@@ -52,7 +53,7 @@ const LowStockAlerts: React.FC = () => {
       setEditError('Enter a whole number of 0 or more.');
       return;
     }
-    setLowStockThreshold(id, value);
+    thresholdMutation.mutate({ productId: id, threshold: value });
     toast.success('Reorder threshold updated');
     setEditingId(null);
   };

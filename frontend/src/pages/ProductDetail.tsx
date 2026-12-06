@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Check, Heart, MessageCircle, SearchX, Share2, ShoppingBag, Store, Truck } from 'lucide-react';
+import { Check, Heart, MessageCircle, SearchX, Share2, ShoppingBag, Star, Store, ThumbsUp, Truck } from 'lucide-react';
 import { toast } from 'sonner';
-import { useProducts } from '../api/queries';
+import { useProducts, useProductReviews, useCreateReview, useMarkReviewHelpful } from '../api/queries';
+import { getUserProfile } from '../config/userAuth';
 import { Product } from '../types';
 import useCartStore from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
@@ -32,7 +33,17 @@ const ProductDetail: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [quickView, setQuickView] = useState<Product | null>(null);
 
-  const product = products.find((p) => p._id === id) ?? null;
+  const product = products.find((p) => p._id === id || p.slug === id) ?? null;
+  const reviewTargetId = product?._id ?? id ?? '';
+  const { data: reviews = [], isLoading: reviewsLoading } = useProductReviews(reviewTargetId);
+  const createReviewMutation = useCreateReview(reviewTargetId);
+  const markHelpfulMutation = useMarkReviewHelpful(reviewTargetId);
+
+  const [reviewName, setReviewName] = useState(() => getUserProfile()?.name ?? '');
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewTitle, setReviewTitle] = useState('');
+  const [reviewComment, setReviewComment] = useState('');
+  const [helpfulVoted, setHelpfulVoted] = useState<Record<string, boolean>>({});
   const related = useMemo(() => {
     if (!product) return [];
     const same = products.filter((p) => p.category === product.category && p._id !== product._id);
@@ -302,25 +313,150 @@ const ProductDetail: React.FC = () => {
           )}
 
           {activeTab === 'reviews' && (
-            <div className="flex max-w-2xl flex-col gap-6 sm:flex-row sm:items-center">
-              {product.rating > 0 ? (
-                <div className="flex items-center gap-4">
-                  <span className="text-5xl font-semibold tabular text-store-charcoal">{product.rating.toFixed(1)}</span>
-                  <div>
-                    <RatingStars rating={product.rating} size="md" showValue={false} />
-                    <p className="mt-1 text-[13px] text-store-charcoal-light">Average customer rating</p>
+            <div className="grid gap-10 lg:grid-cols-12">
+              <div className="space-y-6 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-store-line pb-5">
+                  {product.rating > 0 ? (
+                    <div className="flex items-center gap-4">
+                      <span className="text-5xl font-semibold tabular text-store-charcoal">{product.rating.toFixed(1)}</span>
+                      <div>
+                        <RatingStars rating={product.rating} size="md" showValue={false} />
+                        <p className="mt-1 text-[13px] text-store-charcoal-light">
+                          {reviews.length > 0 ? `${reviews.length} customer ${reviews.length === 1 ? 'review' : 'reviews'}` : 'Average customer rating'}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-[15px] text-store-charcoal-light">This item hasn't been rated yet.</p>
+                  )}
+                </div>
+
+                {reviewsLoading ? (
+                  <p className="text-[14px] text-store-charcoal-light">Loading reviews…</p>
+                ) : reviews.length === 0 ? (
+                  <p className="text-[14px] text-store-charcoal-light">
+                    No written reviews yet. Be the first student or parent to share feedback!
+                  </p>
+                ) : (
+                  <ul className="space-y-4">
+                    {reviews.map((rev) => (
+                      <li key={rev._id} className="rounded-xl bg-white p-5 ring-1 ring-store-line">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[14px] font-semibold text-store-charcoal">{rev.userName}</span>
+                            {rev.verifiedPurchase && <Badge variant="success">Verified purchase</Badge>}
+                          </div>
+                          <span className="text-[12px] text-store-charcoal-light">
+                            {new Date(rev.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <RatingStars rating={rev.rating} size="sm" showValue={false} />
+                          {rev.title && <span className="text-[14px] font-medium text-store-charcoal">{rev.title}</span>}
+                        </div>
+                        <p className="mt-2 text-[14px] leading-relaxed text-store-charcoal-light">{rev.comment}</p>
+                        <button
+                          type="button"
+                          disabled={helpfulVoted[rev._id] || markHelpfulMutation.isPending}
+                          onClick={() => {
+                            if (helpfulVoted[rev._id]) return;
+                            setHelpfulVoted((prev) => ({ ...prev, [rev._id]: true }));
+                            markHelpfulMutation.mutate(rev._id);
+                          }}
+                          className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-store-line px-2.5 py-1 text-[12px] font-medium text-store-charcoal-light transition-colors hover:bg-store-muted disabled:opacity-60"
+                        >
+                          <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          Helpful ({rev.helpfulCount})
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!reviewName.trim() || !reviewComment.trim()) {
+                    toast.error('Please enter your name and review comment.');
+                    return;
+                  }
+                  try {
+                    await createReviewMutation.mutateAsync({
+                      userName: reviewName.trim(),
+                      rating: reviewRating,
+                      title: reviewTitle.trim(),
+                      comment: reviewComment.trim(),
+                    });
+                    setReviewTitle('');
+                    setReviewComment('');
+                    toast.success('Thank you! Your review has been posted.');
+                  } catch {
+                    toast.error('Could not submit review right now.');
+                  }
+                }}
+                className="h-fit space-y-4 rounded-2xl bg-white p-6 ring-1 ring-store-line lg:col-span-5"
+              >
+                <h3 className="font-sans text-[16px] font-semibold text-store-charcoal">Write a review</h3>
+                <div>
+                  <label className="block text-[13px] font-medium text-store-charcoal">Your rating</label>
+                  <div className="mt-1.5 flex gap-1.5">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setReviewRating(n)}
+                        aria-label={`Rate ${n} out of 5 stars`}
+                        className="rounded p-1 hover:bg-store-muted"
+                      >
+                        <Star
+                          className={cn('h-5 w-5', n <= reviewRating ? 'fill-amber-500 text-amber-500' : 'text-store-line')}
+                        />
+                      </button>
+                    ))}
                   </div>
                 </div>
-              ) : (
-                <p className="text-[15px] text-store-charcoal-light">This item hasn't been rated yet.</p>
-              )}
-              <p className="text-[14px] leading-relaxed text-store-charcoal-light sm:border-l sm:border-store-line sm:pl-6">
-                Written reviews aren't collected online yet. Bought this from us? Share feedback with the store on{' '}
-                <a href={STORE.whatsappHref} target="_blank" rel="noreferrer" className="font-medium text-store-primary underline-offset-4 hover:underline">
-                  WhatsApp
-                </a>
-                .
-              </p>
+                <div>
+                  <label htmlFor="rev-name" className="block text-[13px] font-medium text-store-charcoal">Your name</label>
+                  <input
+                    id="rev-name"
+                    type="text"
+                    value={reviewName}
+                    onChange={(e) => setReviewName(e.target.value)}
+                    placeholder="Student or parent name"
+                    className="mt-1 h-10 w-full rounded-lg border border-store-line px-3 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rev-title" className="block text-[13px] font-medium text-store-charcoal">Title (optional)</label>
+                  <input
+                    id="rev-title"
+                    type="text"
+                    value={reviewTitle}
+                    onChange={(e) => setReviewTitle(e.target.value)}
+                    placeholder="e.g. Clear diagrams and latest syllabus"
+                    className="mt-1 h-10 w-full rounded-lg border border-store-line px-3 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rev-comment" className="block text-[13px] font-medium text-store-charcoal">Review</label>
+                  <textarea
+                    id="rev-comment"
+                    rows={3}
+                    value={reviewComment}
+                    onChange={(e) => setReviewComment(e.target.value)}
+                    placeholder="Share how this book or stationery helped you…"
+                    className="mt-1 w-full rounded-lg border border-store-line p-3 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={createReviewMutation.isPending}
+                  className={buttonClasses('primary', 'md', true)}
+                >
+                  {createReviewMutation.isPending ? 'Submitting…' : 'Submit review'}
+                </button>
+              </form>
             </div>
           )}
         </div>

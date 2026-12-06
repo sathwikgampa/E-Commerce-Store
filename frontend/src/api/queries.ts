@@ -1,8 +1,8 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { Product, Order } from '../types';
-
-const API_URL = 'http://localhost:5000/api';
+import { Product, Order, ProductReview, PaymentTransaction } from '../types';
+import { API_URL, API_ORIGIN } from '../config/api';
+import { getAdminAuthHeaders, getCustomerAuthHeaders, getAnyAuthHeaders } from '../config/userAuth';
 
 // High-fidelity fallback catalog representing Sri Thirumala's regional and academic catalog
 export const FALLBACK_PRODUCTS: Product[] = [
@@ -322,12 +322,78 @@ export const useProducts = () => {
   });
 };
 
+export const useCreateProduct = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (productData: Partial<Product> & { stockQuantity?: number }) => {
+      const response = await axios.post<Product>(`${API_URL}/products`, productData, {
+        headers: getAdminAuthHeaders(),
+      });
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    },
+  });
+};
+
+export const useUpdateProduct = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<Product> & { stockQuantity?: number } }) => {
+      const response = await axios.put<Product>(`${API_URL}/products/${id}`, data, {
+        headers: getAdminAuthHeaders(),
+      });
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    },
+  });
+};
+
+export const useDeleteProduct = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      await axios.delete(`${API_URL}/products/${id}`, {
+        headers: getAdminAuthHeaders(),
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    },
+  });
+};
+
+export const useUploadProductImage = () => {
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('image', file);
+      const response = await axios.post<{ imageUrl: string }>(`${API_URL}/upload`, formData, {
+        headers: {
+          ...getAdminAuthHeaders(),
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+      const raw = response.data.imageUrl;
+      return raw.startsWith('http') ? raw : `${API_ORIGIN}${raw}`;
+    },
+  });
+};
+
 export const useSubmitOrder = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (orderData: Order) => {
       try {
-        const response = await axios.post(`${API_URL}/orders`, orderData);
+        const response = await axios.post(`${API_URL}/orders`, orderData, {
+          headers: getCustomerAuthHeaders(),
+        });
         return response.data;
       } catch (error) {
         console.warn('Backend order submission failed, logging and mock resolving on client side.', error);
@@ -348,21 +414,188 @@ export const useSubmitOrder = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
     }
   });
 };
 
-export const useOrders = () => {
+export const useOrders = (scope: 'admin' | 'customer' | 'any' = 'any') => {
   return useQuery<Order[]>({
-    queryKey: ['orders'],
+    queryKey: ['orders', scope],
     queryFn: async () => {
+      const headers =
+        scope === 'admin'
+          ? getAdminAuthHeaders()
+          : scope === 'customer'
+            ? getCustomerAuthHeaders()
+            : getAnyAuthHeaders();
+
+      if (!headers.Authorization) {
+        const localOrdersStr = localStorage.getItem('mock_admin_orders') || '[]';
+        return JSON.parse(localOrdersStr);
+      }
+
       try {
-        const response = await axios.get(`${API_URL}/orders`);
+        const response = await axios.get(`${API_URL}/orders`, { headers });
         return response.data;
-      } catch (error) {
+      } catch {
         const localOrdersStr = localStorage.getItem('mock_admin_orders') || '[]';
         return JSON.parse(localOrdersStr);
       }
     }
   });
+};
+
+export const useUpdateOrderStatus = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: {
+      orderId: string;
+      status: Order['status'];
+      pickupVerificationCode?: string;
+    }) => {
+      const response = await axios.patch<Order>(
+        `${API_URL}/orders/${payload.orderId}/status`,
+        {
+          status: payload.status,
+          ...(payload.pickupVerificationCode !== undefined
+            ? { pickupVerificationCode: payload.pickupVerificationCode }
+            : {}),
+        },
+        { headers: getAdminAuthHeaders() }
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+};
+
+export const useProductReviews = (productId: string) => {
+  return useQuery<ProductReview[]>({
+    queryKey: ['reviews', productId],
+    queryFn: async () => {
+      const response = await axios.get<ProductReview[]>(`${API_URL}/products/${productId}/reviews`);
+      return response.data;
+    },
+    enabled: Boolean(productId),
+  });
+};
+
+export const useCreateReview = (productId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { userName: string; rating: number; title?: string; comment: string }) => {
+      const response = await axios.post<ProductReview>(
+        `${API_URL}/products/${productId}/reviews`,
+        payload,
+        { headers: getCustomerAuthHeaders() }
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reviews', productId] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+};
+
+export const useMarkReviewHelpful = (productId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (reviewId: string) => {
+      const response = await axios.post<ProductReview>(`${API_URL}/reviews/${reviewId}/helpful`);
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reviews', productId] });
+    },
+  });
+};
+
+export const useTransactions = () => {
+  return useQuery<PaymentTransaction[]>({
+    queryKey: ['transactions', 'admin'],
+    queryFn: async () => {
+      const headers = getAdminAuthHeaders();
+      if (!headers.Authorization) return [];
+      try {
+        const res = await axios.get<PaymentTransaction[]>(`${API_URL}/transactions`, { headers });
+        return res.data;
+      } catch {
+        return [];
+      }
+    },
+  });
+};
+
+export const useUpdateTransactionStatus = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: PaymentTransaction['status'] }) => {
+      const res = await axios.patch<PaymentTransaction>(
+        `${API_URL}/transactions/${id}/status`,
+        { status },
+        { headers: getAdminAuthHeaders() }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+};
+
+export interface PaymentConfig {
+  razorpayEnabled: boolean;
+  keyId: string | null;
+  currency: string;
+  upiId: string;
+  merchantName: string;
+  allowedMethods: string[];
+}
+
+export const usePaymentConfig = () => {
+  return useQuery<PaymentConfig>({
+    queryKey: ['payments', 'config'],
+    queryFn: async () => {
+      try {
+        const res = await axios.get<PaymentConfig>(`${API_URL}/payments/config`);
+        return res.data;
+      } catch {
+        return {
+          razorpayEnabled: false,
+          keyId: null,
+          currency: 'INR',
+          upiId: 'srithirumala@upi',
+          merchantName: 'Sri Thirumala Book & Stationery Store',
+          allowedMethods: ['COD', 'UPI'],
+        };
+      }
+    },
+    staleTime: 10 * 60 * 1000,
+  });
+};
+
+export const createRazorpayOrder = async (payload: { amount: number; orderId?: string; receipt?: string }) => {
+  const res = await axios.post<{ id: string; amount: number; currency: string; keyId: string }>(
+    `${API_URL}/payments/create-order`,
+    payload
+  );
+  return res.data;
+};
+
+export const verifyRazorpayPayment = async (payload: {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+  orderId?: string;
+}) => {
+  const res = await axios.post<{ verified: boolean; paymentId: string }>(
+    `${API_URL}/payments/verify`,
+    payload
+  );
+  return res.data;
 };

@@ -1,0 +1,93 @@
+import axios from 'axios';
+import { API_URL } from './api';
+import { getAdminToken } from './adminAuth';
+
+const USER_TOKEN_KEY = 'stm_user_token';
+const USER_PROFILE_KEY = 'stm_user_profile';
+
+export interface CustomerProfile {
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: string;
+}
+
+interface AuthResponse {
+  _id: string;
+  name: string;
+  email: string;
+  role: string;
+  token: string;
+}
+
+const persistCustomerSession = (data: AuthResponse): CustomerProfile => {
+  if (data.role === 'admin') {
+    throw new Error('Administrator accounts must sign in through the staff admin portal.');
+  }
+  const profile: CustomerProfile = {
+    _id: data._id,
+    name: data.name,
+    email: data.email,
+    role: data.role,
+  };
+  localStorage.setItem(USER_TOKEN_KEY, data.token);
+  localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(profile));
+  return profile;
+};
+
+export const loginCustomer = async (email: string, password: string): Promise<CustomerProfile> => {
+  const res = await axios.post<AuthResponse>(`${API_URL}/auth/login`, {
+    email: email.trim(),
+    password,
+  });
+  return persistCustomerSession(res.data);
+};
+
+export const registerCustomer = async (payload: {
+  name: string;
+  email: string;
+  password: string;
+  phone?: string;
+}): Promise<CustomerProfile> => {
+  const res = await axios.post<AuthResponse>(`${API_URL}/auth/register`, {
+    name: payload.name.trim(),
+    email: payload.email.trim(),
+    password: payload.password,
+    phone: payload.phone?.trim() || '',
+  });
+  return persistCustomerSession(res.data);
+};
+
+export const getUserToken = (): string | null => localStorage.getItem(USER_TOKEN_KEY);
+
+export const getUserProfile = (): CustomerProfile | null => {
+  try {
+    const raw = localStorage.getItem(USER_PROFILE_KEY);
+    return raw ? (JSON.parse(raw) as CustomerProfile) : null;
+  } catch {
+    return null;
+  }
+};
+
+export const isCustomerAuthenticated = (): boolean => Boolean(getUserToken());
+
+export const logoutCustomer = (): void => {
+  localStorage.removeItem(USER_TOKEN_KEY);
+  localStorage.removeItem(USER_PROFILE_KEY);
+};
+
+export const getAdminAuthHeaders = (): Record<string, string> => {
+  const token = getAdminToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+export const getCustomerAuthHeaders = (): Record<string, string> => {
+  const token = getUserToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+export const getAnyAuthHeaders = (): Record<string, string> => {
+  const token = getAdminToken() || getUserToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};

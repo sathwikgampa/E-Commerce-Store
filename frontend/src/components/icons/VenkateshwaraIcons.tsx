@@ -225,12 +225,11 @@ export const KireetamIcon: React.FC<IconProps> = ({
  * 6. Full Sacred Tirumala Sri Venkateshwara Swamy Tri-Emblem (Shankha - Thiruman Namam - Chakra)
  * Primary official emblem for Sri Thirumala Admin Storefront & Portal!
  */
-export const VenkateshwaraFullEmblem: React.FC<IconProps> = ({ 
+export const VenkateshwaraFullEmblem: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ 
   className = "w-12 h-10", 
-  size,
   ...props 
 }) => (
-  <div className={`inline-flex items-center justify-center gap-1.5 ${className}`}>
+  <div className={`inline-flex items-center justify-center gap-1.5 ${className}`} {...props}>
     <ShankhaIcon className="w-5 h-5 text-[#2196F3] shrink-0" />
     <VenkateshwaraNamamIcon className="w-7 h-7 shrink-0" />
     <ChakraIcon className="w-5 h-5 text-[#2196F3] shrink-0" />

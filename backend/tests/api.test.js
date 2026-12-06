@@ -1,0 +1,229 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+
+const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
+const { registerUser } = require('../controllers/authController');
+const { protect, adminOnly } = require('../middleware/authMiddleware');
+const { createOrder, getOrders, updateOrderStatus } = require('../controllers/orderController');
+const { getTransactions } = require('../controllers/transactionController');
+const { createProductReview, getProductReviews, markReviewHelpful } = require('../controllers/reviewController');
+const { getPaymentConfig, verifyRazorpayPayment } = require('../controllers/paymentController');
+const { sendOrderConfirmationEmail, sendLowStockNotification } = require('../utils/emailService');
+
+const mockRes = () => {
+  const res = {
+    statusCode: 200,
+    body: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(data) {
+      this.body = data;
+      return this;
+    }
+  };
+  return res;
+};
+
+describe('Helpers & JWT Auth', () => {
+  it('generates and verifies JWT tokens without hardcoded secret literals', () => {
+    const secret = getJwtSecret();
+    assert.ok(secret && secret.length >= 16);
+    const token = generateToken('507f1f77bcf86cd799439011', 'customer');
+    assert.equal(typeof token, 'string');
+    assert.match(generateOrderId(), /^STM-\d{6}$/);
+  });
+
+  it('rejects unauthenticated requests and enforces adminOnly role', async () => {
+    const r1 = mockRes();
+    let calledNext = false;
+    await protect({ headers: {} }, r1, () => {
+      calledNext = true;
+    });
+    assert.equal(calledNext, false);
+    assert.equal(r1.statusCode, 401);
+
+    const adminToken = generateToken('admin-primary', 'admin');
+    const reqAdmin = { headers: { authorization: `Bearer ${adminToken}` } };
+    const r2 = mockRes();
+    let adminPassed = false;
+    await protect(reqAdmin, r2, () => {
+      adminPassed = true;
+    });
+    assert.equal(adminPassed, true);
+    assert.equal(reqAdmin.user.role, 'admin');
+
+    const r3 = mockRes();
+    let nonAdminAllowed = false;
+    adminOnly({ user: { role: 'customer' } }, r3, () => {
+      nonAdminAllowed = true;
+    });
+    assert.equal(nonAdminAllowed, false);
+    assert.equal(r3.statusCode, 403);
+  });
+
+  it('blocks self-registration with admin role and enforces customer role', async () => {
+    const adminAttempt = mockRes();
+    await registerUser(
+      { body: { name: 'Attacker', email: 'hack@example.com', password: 'password123', role: 'admin' } },
+      adminAttempt
+    );
+    assert.equal(adminAttempt.statusCode, 403);
+
+    const customerRes = mockRes();
+    await registerUser(
+      { body: { name: 'Normal Student', email: 'student@example.com', password: 'password123' } },
+      customerRes
+    );
+    assert.equal(customerRes.statusCode, 201);
+    assert.equal(customerRes.body.role, 'customer');
+  });
+});
+
+describe('Orders, Foreign-Key Transactions & Pickup Verification', () => {
+  it('creates an order linked to a Transaction and scopes orders by user', async () => {
+    const userA = '507f1f77bcf86cd799439011';
+    const userB = '507f1f77bcf86cd799439022';
+
+    const resA = mockRes();
+    await createOrder(
+      {
+        user: { _id: userA, name: 'Student A', phone: '9876543210', email: 'a@example.com', role: 'customer' },
+        body: {
+          name: 'Student A',
+          phone: '9876543210',
+          address: 'Station Road',
+          paymentMethod: 'UPI',
+          totalAmount: 250,
+          items: [{ title: 'NCERT Physics Class 12 (Part 1 & 2)', price: 250, quantity: 1 }]
+        }
+      },
+      resA
+    );
+    assert.equal(resA.statusCode, 201);
+    assert.ok(resA.body.transactionId);
+    assert.equal(resA.body.user, userA);
+    assert.match(resA.body.pickupVerificationCode, /^\d{4}$/);
+
+    const txnsRes = mockRes();
+    await getTransactions({ user: { _id: userA, role: 'customer' }, query: {} }, txnsRes);
+    assert.equal(txnsRes.statusCode, 200);
+    assert.ok(txnsRes.body.some((t) => t.orderId === resA.body._id && t.userId === userA));
+
+    // User B cannot see User A's orders
+    const ordersB = mockRes();
+    await getOrders({ user: { _id: userB, role: 'customer' }, query: {} }, ordersB);
+    assert.equal(ordersB.body.some((o) => o._id === resA.body._id), false);
+
+    // Invalid pickup code is rejected
+    const badPickup = mockRes();
+    await updateOrderStatus(
+      { params: { id: resA.body._id }, body: { status: 'Delivered', pickupVerificationCode: '9999' } },
+      badPickup
+    );
+    assert.equal(badPickup.statusCode, 400);
+
+    // Last 4 digits of customer phone is accepted
+    const goodPickup = mockRes();
+    await updateOrderStatus(
+      { params: { id: resA.body._id }, body: { status: 'Delivered', pickupVerificationCode: '3210' } },
+      goodPickup
+    );
+    assert.equal(goodPickup.statusCode, 200);
+    assert.equal(goodPickup.body.status, 'Delivered');
+  });
+});
+
+describe('Reviews API', () => {
+  it('validates inputs, creates a review, and increments helpfulness', async () => {
+    const badRes = mockRes();
+    await createProductReview({ params: { id: 'tb-1' }, body: { userName: '', rating: 6, comment: '' } }, badRes);
+    assert.equal(badRes.statusCode, 400);
+
+    const createRes = mockRes();
+    await createProductReview(
+      { params: { id: 'tb-1' }, body: { userName: 'Kiran', rating: 5, title: 'Useful', comment: 'Great print' } },
+      createRes
+    );
+    assert.equal(createRes.statusCode, 201);
+    assert.equal(createRes.body.helpfulCount, 0);
+
+    const listRes = mockRes();
+    await getProductReviews({ params: { id: 'tb-1' } }, listRes);
+    assert.ok(listRes.body.some((r) => r._id === createRes.body._id));
+
+    const helpRes = mockRes();
+    await markReviewHelpful({ params: { reviewId: createRes.body._id } }, helpRes);
+    assert.equal(helpRes.statusCode, 200);
+    assert.equal(helpRes.body.helpfulCount, 1);
+  });
+});
+
+describe('Payments & Email Service', () => {
+  it('returns public payment config without secrets and verifies Razorpay HMAC signature', async () => {
+    const cfgRes = mockRes();
+    getPaymentConfig({}, cfgRes);
+    assert.equal(cfgRes.statusCode, 200);
+    assert.equal('keySecret' in cfgRes.body, false);
+
+    const prevId = process.env.RAZORPAY_KEY_ID;
+    const prevSecret = process.env.RAZORPAY_KEY_SECRET;
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_123';
+    process.env.RAZORPAY_KEY_SECRET = 'secret_test_abc';
+
+    // Re-require paymentConfig module cache isn't needed if payment.js reads env once; update exported config for test
+    const paymentConfig = require('../config/payment');
+    paymentConfig.razorpay.keyId = 'rzp_test_123';
+    paymentConfig.razorpay.keySecret = 'secret_test_abc';
+
+    const badSig = mockRes();
+    await verifyRazorpayPayment(
+      {
+        body: {
+          razorpay_order_id: 'order_123',
+          razorpay_payment_id: 'pay_456',
+          razorpay_signature: 'tampered_sig'
+        }
+      },
+      badSig
+    );
+    assert.equal(badSig.statusCode, 400);
+
+    const validSig = crypto
+      .createHmac('sha256', 'secret_test_abc')
+      .update('order_123|pay_456')
+      .digest('hex');
+
+    const goodSig = mockRes();
+    await verifyRazorpayPayment(
+      {
+        body: {
+          razorpay_order_id: 'order_123',
+          razorpay_payment_id: 'pay_456',
+          razorpay_signature: validSig
+        }
+      },
+      goodSig
+    );
+    assert.equal(goodSig.statusCode, 200);
+    assert.equal(goodSig.body.verified, true);
+
+    process.env.RAZORPAY_KEY_ID = prevId || '';
+    process.env.RAZORPAY_KEY_SECRET = prevSecret || '';
+    paymentConfig.razorpay.keyId = prevId || '';
+    paymentConfig.razorpay.keySecret = prevSecret || '';
+  });
+
+  it('logs email notifications safely when SMTP is not configured', async () => {
+    const res1 = await sendOrderConfirmationEmail({
+      to: 'student@example.com',
+      order: { orderId: 'STM-111111', name: 'Raju', totalAmount: 300, items: [] }
+    });
+    assert.equal(res1.success, true);
+
+    const res2 = await sendLowStockNotification({ products: [{ title: 'Book', stockQuantity: 2 }] });
+    assert.equal(res2.success, true);
+  });
+});

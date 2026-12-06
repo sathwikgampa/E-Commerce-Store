@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Outlet, NavLink } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -8,7 +8,7 @@ import {
   PackagePlus,
   PackageX,
 } from 'lucide-react';
-import { useInventoryStore } from '../../../store/inventoryStore';
+import { useSyncInventoryFromBackend } from '../../../api/inventoryQueries';
 import { cn } from '../../../lib/utils';
 
 const NAV_ITEMS = [
@@ -21,12 +21,7 @@ const NAV_ITEMS = [
 ];
 
 const InventoryLayout: React.FC = () => {
-  const { seedInitialData, initialized } = useInventoryStore();
-
-  // Seed opening stock on first visit
-  useEffect(() => {
-    if (!initialized) seedInitialData();
-  }, [initialized, seedInitialData]);
+  const { data: syncState } = useSyncInventoryFromBackend();
 
   return (
     <div className="flex min-h-full flex-col">
@@ -35,7 +30,9 @@ const InventoryLayout: React.FC = () => {
           <div className="flex flex-wrap items-end justify-between gap-2 pt-5">
             <div>
               <h1 className="text-[22px] font-semibold tracking-tight text-slate-900">Inventory</h1>
-              <p className="mt-0.5 text-[13px] text-slate-500">Stock levels, movements and audit trail · records are stored in this browser</p>
+              <p className="mt-0.5 text-[13px] text-slate-500">
+                Stock levels, movements and audit trail · {syncState?.synced ? 'synced with MongoDB Atlas' : 'records stored locally'}
+              </p>
             </div>
           </div>
           <nav aria-label="Inventory sections" className="-mb-px mt-4 flex gap-5 overflow-x-auto hide-scrollbar">

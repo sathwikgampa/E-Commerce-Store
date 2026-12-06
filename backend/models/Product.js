@@ -2,6 +2,12 @@ const mongoose = require('mongoose');
 
 const ProductSchema = new mongoose.Schema(
   {
+    slug: {
+      type: String,
+      trim: true,
+      index: true,
+      default: ''
+    },
     title: {
       type: String,
       required: [true, 'Please provide product title'],
@@ -99,7 +105,10 @@ const ProductSchema = new mongoose.Schema(
   }
 );
 
-// Index for search optimization
-ProductSchema.index({ title: 'text', author: 'text', publisher: 'text', isbn: 'text' });
+// Index for search optimization (disable default `language` field override for non-ISO values like "Single Line Ruled")
+ProductSchema.index(
+  { title: 'text', author: 'text', publisher: 'text', isbn: 'text' },
+  { language_override: 'textSearchLanguage' }
+);
 
 module.exports = mongoose.model('Product', ProductSchema);

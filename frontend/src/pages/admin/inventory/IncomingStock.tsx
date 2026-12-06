@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { CheckCircle2, PackagePlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProducts } from '../../../api/queries';
+import { useAddIncomingStock } from '../../../api/inventoryQueries';
 import { useInventoryStore } from '../../../store/inventoryStore';
 import { Panel, MonoTag, table } from '../../../components/admin/AdminUI';
 import { Field, Input, Select, Textarea } from '../../../components/ui/Field';
@@ -30,7 +31,8 @@ const todayISO = () => new Date().toISOString().split('T')[0];
 
 const IncomingStock: React.FC = () => {
   const { data: products = [] } = useProducts();
-  const { addIncomingStock, ensureProductStock, suppliers } = useInventoryStore();
+  const { ensureProductStock, suppliers } = useInventoryStore();
+  const addIncomingMutation = useAddIncomingStock();
   const stockMap = useInventoryStore((s) => s.stockMap);
   const transactions = useInventoryStore((s) => s.transactions);
   const [recentTransaction, setRecentTransaction] = useState<InventoryTransaction | null>(null);
@@ -52,11 +54,11 @@ const IncomingStock: React.FC = () => {
 
   const productField = register('productId');
 
-  const onSubmit = (data: FormOutput) => {
+  const onSubmit = async (data: FormOutput) => {
     try {
       const product = products.find((p) => p._id === data.productId);
       if (product) ensureProductStock(data.productId, product.title);
-      const txn = addIncomingStock(data);
+      const txn = await addIncomingMutation.mutateAsync(data);
       setRecentTransaction(txn);
       toast.success(`Received ${data.quantity} × ${txn.productTitle}`);
       reset({ date: todayISO(), addedBy: data.addedBy, productId: '', supplier: '', invoiceNumber: '', remarks: '' });

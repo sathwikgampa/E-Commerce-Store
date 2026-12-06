@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import useWishlistStore from '../store/wishlistStore';
 import useCartStore from '../store/cartStore';
 import { useOrders } from '../api/queries';
+import { getUserProfile, logoutCustomer } from '../config/userAuth';
 import { getSavedOrders } from '../lib/orderHistory';
 import { ProductCover } from '../components/ProductCard';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
@@ -31,12 +32,24 @@ const UserDashboard: React.FC = () => {
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const addToCart = useCartStore((s) => s.addToCart);
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
-  const { data: allOrders = [], isLoading: ordersLoading } = useOrders();
+  const { data: allOrders = [], isLoading: ordersLoading } = useOrders('customer');
+  const [profile, setProfile] = useState(() => getUserProfile());
 
-  // Orders placed from this browser, with the latest status from the order service when available
+  // Combine server orders for signed-in user with locally saved guest orders
   const myOrders = useMemo(() => {
-    const live = new Map(allOrders.filter((o) => o._id).map((o) => [o._id, o]));
-    return getSavedOrders().map((o) => ({ ...o, status: live.get(o._id)?.status ?? o.status }));
+    const byId = new Map<string, (typeof allOrders)[number]>();
+    for (const o of allOrders) {
+      if (o._id) byId.set(o._id, o);
+    }
+    for (const localOrder of getSavedOrders()) {
+      const serverMatch = byId.get(localOrder._id);
+      if (serverMatch) {
+        byId.set(localOrder._id, { ...localOrder, ...serverMatch });
+      } else {
+        byId.set(localOrder._id, localOrder);
+      }
+    }
+    return Array.from(byId.values());
   }, [allOrders]);
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; count?: number }[] = [
@@ -201,10 +214,38 @@ const UserDashboard: React.FC = () => {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-xl bg-white p-6 ring-1 ring-store-line">
                 <h2 className="font-sans text-[16px] font-semibold">Profile</h2>
-                <p className="mt-2 text-[14px] leading-relaxed text-store-charcoal-light">
-                  Online customer profiles and saved addresses aren’t available yet. Your contact details are entered at checkout for each order.
-                </p>
-                <Link to="/login" className={buttonClasses('secondary', 'md', false, 'mt-5')}>Sign in</Link>
+                {profile ? (
+                  <>
+                    <dl className="mt-3 space-y-1.5 text-[14px]">
+                      <div>
+                        <dt className="text-store-charcoal-light">Name</dt>
+                        <dd className="font-medium text-store-charcoal">{profile.name}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-store-charcoal-light">Email</dt>
+                        <dd className="font-medium text-store-charcoal">{profile.email}</dd>
+                      </div>
+                    </dl>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        logoutCustomer();
+                        setProfile(null);
+                        toast.success('Signed out');
+                      }}
+                      className={buttonClasses('secondary', 'md', false, 'mt-5')}
+                    >
+                      Sign out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-2 text-[14px] leading-relaxed text-store-charcoal-light">
+                      Sign in to sync your orders and reviews across sessions using your customer account.
+                    </p>
+                    <Link to="/login" className={buttonClasses('secondary', 'md', false, 'mt-5')}>Sign in</Link>
+                  </>
+                )}
               </div>
               <div className="rounded-xl bg-white p-6 ring-1 ring-store-line">
                 <h2 className="font-sans text-[16px] font-semibold">Need help with an order?</h2>

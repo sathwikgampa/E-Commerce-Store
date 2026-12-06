@@ -3,6 +3,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { BookOpen, CheckCircle2, Clock, Heart, LibraryBig, MessageCircle, PackageCheck, Search, Store } from 'lucide-react';
 import useWishlistStore from '../../store/wishlistStore';
+import { useOrders } from '../../api/queries';
+import { getSavedOrders } from '../../lib/orderHistory';
+import { getUserProfile } from '../../config/userAuth';
 import { PageHeader, Panel, StatTile, MonoTag, table } from '../../components/admin/AdminUI';
 import { Badge } from '../../components/ui/Badge';
 import { Button, buttonClasses } from '../../components/ui/Button';
@@ -26,34 +29,9 @@ interface PortalOrder {
   status: 'Ready for Store Pickup' | 'Completed' | 'Processing';
 }
 
-// Sample records — the portal is not yet connected to the order service.
-const mockOrders: PortalOrder[] = [
-  {
-    id: 'ORD-9921', token: 'TK-8041', date: 'Oct 11, 2026', studentName: 'Dr. S. K. Sharma', collegeId: 'OU-FAC-8842', phone: '+91 98490 12345',
-    items: [
-      { title: 'Engineering Mathematics - Vol 1 (NP Bali)', qty: 1, price: 450 },
-      { title: 'Basic Electrical Engineering (BL Theraja)', qty: 1, price: 590 },
-      { title: 'Classmate Pulse Spiral Notebook (300 pgs)', qty: 1, price: 200 },
-    ],
-    total: 1240, paymentMethod: 'UPI', status: 'Ready for Store Pickup',
-  },
-  {
-    id: 'ORD-9884', token: 'TK-7910', date: 'Oct 04, 2026', studentName: 'Dr. S. K. Sharma', collegeId: 'OU-FAC-8842', phone: '+91 98490 12345',
-    items: [
-      { title: 'Telangana History & Culture (Telugu Academy)', qty: 1, price: 380 },
-      { title: 'General Studies Telangana Movement Vol 2', qty: 1, price: 420 },
-    ],
-    total: 800, paymentMethod: 'Cash at counter', status: 'Completed',
-  },
-  {
-    id: 'ORD-9812', token: 'TK-7740', date: 'Sep 28, 2026', studentName: 'Dr. S. K. Sharma', collegeId: 'OU-FAC-8842', phone: '+91 98490 12345',
-    items: [
-      { title: 'VGS Intermediate Maths 1A Question Bank', qty: 2, price: 260 },
-      { title: 'Drawing Instruments Engineering Drafter Pro', qty: 1, price: 480 },
-    ],
-    total: 740, paymentMethod: 'UPI', status: 'Completed',
-  },
-];
+// Live order projection for the Student & Institution Portal
+const mapStatus = (s?: string): PortalOrder['status'] =>
+  s === 'Delivered' ? 'Completed' : s === 'Confirmed' ? 'Ready for Store Pickup' : 'Processing';
 
 const statusBadge = (status: PortalOrder['status']) =>
   status === 'Ready for Store Pickup' ? (
@@ -68,8 +46,48 @@ const CustomerPortalDashboard: React.FC = () => {
   const [params] = useSearchParams();
   const tab = params.get('tab');
   const wishlist = useWishlistStore((s) => s.items);
+  const { data: serverOrders = [] } = useOrders('customer');
+  const profile = getUserProfile();
 
-  const [orders, setOrders] = useState<PortalOrder[]>(mockOrders);
+  const [collectedIds, setCollectedIds] = useState<Record<string, boolean>>({});
+  const orders = useMemo<PortalOrder[]>(() => {
+    const merged = new Map<string, PortalOrder>();
+    const toPortal = (o: {
+      _id?: string;
+      orderId?: string;
+      pickupVerificationCode?: string;
+      createdAt?: string;
+      name: string;
+      phone: string;
+      items: { title: string; quantity: number; price: number }[];
+      totalAmount: number;
+      paymentMethod: string;
+      status: string;
+    }): PortalOrder => {
+      const id = o.orderId || o._id || 'STM-ORDER';
+      return {
+        id,
+        token: o.pickupVerificationCode ? `PK-${o.pickupVerificationCode}` : id.slice(-6),
+        date: o.createdAt
+          ? new Date(o.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+          : 'Recent',
+        studentName: o.name || profile?.name || 'Student',
+        collegeId: profile?.email || 'Kamareddy',
+        phone: o.phone,
+        items: o.items.map((it) => ({ title: it.title, qty: it.quantity, price: it.price })),
+        total: o.totalAmount,
+        paymentMethod: o.paymentMethod,
+        status: collectedIds[id] ? 'Completed' : mapStatus(o.status),
+      };
+    };
+
+    for (const o of [...serverOrders, ...getSavedOrders()]) {
+      const p = toPortal(o);
+      if (!merged.has(p.id)) merged.set(p.id, p);
+    }
+    return Array.from(merged.values());
+  }, [serverOrders, collectedIds, profile]);
+
   const [searchTerm, setSearchTerm] = useState('');
 
   // Pickup verification dialog
@@ -123,7 +141,7 @@ const CustomerPortalDashboard: React.FC = () => {
 
   const confirmPickup = () => {
     if (!activeOrder) return;
-    setOrders((prev) => prev.map((o) => (o.id === activeOrder.id ? { ...o, status: 'Completed' } : o)));
+    setCollectedIds((prev) => ({ ...prev, [activeOrder.id]: true }));
     toast.success(`Order ${activeOrder.id} marked as collected`);
     setPickupOpen(false);
   };

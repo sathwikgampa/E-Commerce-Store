@@ -137,6 +137,47 @@ interface InventoryActions {
   // Seed data (called once on first init)
   seedInitialData: () => void;
 
+  // Hydrate store from live MongoDB backend APIs
+  syncFromBackend: (payload: {
+    products: Array<{
+      _id: string;
+      slug?: string;
+      title: string;
+      price: number;
+      stockQuantity?: number;
+      lowStockThreshold?: number;
+      updatedAt?: string;
+    }>;
+    transactions: Array<{
+      _id?: string;
+      transactionId?: string;
+      product?: string;
+      productIdString?: string;
+      productTitle: string;
+      type: string;
+      quantity: number;
+      previousStock?: number;
+      newStock?: number;
+      unitCost?: number;
+      supplierName?: string;
+      invoiceNumber?: string;
+      reason?: string;
+      performedBy?: string;
+      date?: string;
+      createdAt?: string;
+    }>;
+    suppliers: Array<{
+      _id?: string;
+      id?: string;
+      name: string;
+      contactPerson?: string;
+      phone?: string;
+      email?: string;
+      address?: string;
+      createdAt?: string;
+    }>;
+  }) => void;
+
   // Getters
   getStockForProduct: (productId: string) => ProductStockRecord | undefined;
   getLowStockProducts: () => ProductStockRecord[];
@@ -177,6 +218,90 @@ export const useInventoryStore = create<InventoryStore>()(
         const stockMap = buildSeedStockMap();
         const transactions = buildSeedTransactions(stockMap);
         set({ stockMap, transactions, initialized: true });
+      },
+
+      // ── Hydrate from Backend ─────────────────────────────────────────────
+      syncFromBackend: ({ products, transactions: backendTxns, suppliers: backendSuppliers }) => {
+        const prevMap = get().stockMap;
+
+        const mappedTxns: InventoryTransaction[] = backendTxns.map((t) => {
+          const isIncoming = t.type === 'INCOMING';
+          const mappedReason =
+            t.type === 'DAMAGED'
+              ? 'Damaged'
+              : t.type === 'RETURNED'
+                ? 'Returned to Supplier'
+                : t.reason || (isIncoming ? 'Incoming consignment' : 'Customer Purchase');
+          const iso = t.date || t.createdAt || new Date().toISOString();
+          return {
+            id: t.transactionId || t._id || generateId(),
+            productId: String(t.product || t.productIdString || ''),
+            productTitle: t.productTitle,
+            sku: generateSku(String(t.product || t.productIdString || t.productTitle), t.productTitle),
+            type: isIncoming ? 'IN' : 'OUT',
+            quantity: t.quantity,
+            previousStock: t.previousStock ?? 0,
+            currentStock: t.newStock ?? 0,
+            reason: mappedReason,
+            supplier: t.supplierName || undefined,
+            purchaseCost: t.unitCost || undefined,
+            invoiceNumber: t.invoiceNumber || undefined,
+            handledBy: t.performedBy || 'Admin',
+            remarks: t.reason || undefined,
+            timestamp: iso,
+            date: String(iso).slice(0, 10),
+          };
+        });
+
+        const nextMap: Record<string, ProductStockRecord> = {};
+        for (const p of products) {
+          const currentStock = p.stockQuantity ?? 50;
+          const threshold = p.lowStockThreshold ?? 10;
+          const existing = prevMap[p._id];
+          const prodTxns = mappedTxns.filter(
+            (tx) => tx.productId === p._id || (p.slug && tx.productId === p.slug)
+          );
+          const totalIncoming = prodTxns
+            .filter((tx) => tx.type === 'IN')
+            .reduce((sum, tx) => sum + tx.quantity, 0);
+          const totalOutgoing = prodTxns
+            .filter((tx) => tx.type === 'OUT')
+            .reduce((sum, tx) => sum + tx.quantity, 0);
+
+          nextMap[p._id] = {
+            productId: p._id,
+            productTitle: p.title,
+            sku: existing?.sku ?? generateSku(p.slug || p._id, p.title),
+            currentStock,
+            reservedStock: existing?.reservedStock ?? 0,
+            openingStock: existing?.openingStock ?? currentStock,
+            lowStockThreshold: threshold,
+            lastUpdated: p.updatedAt || new Date().toISOString(),
+            status: computeStatus(currentStock, threshold),
+            soldToday: existing?.soldToday ?? 0,
+            soldThisMonth: existing?.soldThisMonth ?? 0,
+            totalIncoming: totalIncoming || currentStock,
+            totalOutgoing,
+            averageCost: existing?.averageCost ?? Math.round(p.price * 0.72),
+          };
+        }
+
+        const mappedSuppliers: Supplier[] = backendSuppliers.map((s) => ({
+          id: s._id || s.id || generateId(),
+          name: s.name,
+          contactPerson: s.contactPerson,
+          phone: s.phone,
+          email: s.email,
+          address: s.address,
+          createdAt: s.createdAt || new Date().toISOString(),
+        }));
+
+        set((state) => ({
+          stockMap: Object.keys(nextMap).length > 0 ? nextMap : state.stockMap,
+          transactions: mappedTxns.length > 0 ? mappedTxns : state.transactions,
+          suppliers: mappedSuppliers.length > 0 ? mappedSuppliers : state.suppliers,
+          initialized: true,
+        }));
       },
 
       // ── Ensure Product Stock Entry ───────────────────────────────────────

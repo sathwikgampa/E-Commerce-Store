@@ -7,14 +7,20 @@ const {
   updateProduct,
   deleteProduct
 } = require('../controllers/productController');
+const { getProductReviews, createProductReview } = require('../controllers/reviewController');
+const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
 
 router.route('/')
   .get(getProducts)
-  .post(createProduct);
+  .post(protect, adminOnly, createProduct);
+
+router.route('/:id/reviews')
+  .get(getProductReviews)
+  .post(optionalAuth, createProductReview);
 
 router.route('/:id')
   .get(getProductById)
-  .put(updateProduct)
-  .delete(deleteProduct);
+  .put(protect, adminOnly, updateProduct)
+  .delete(protect, adminOnly, deleteProduct);
 
 module.exports = router;

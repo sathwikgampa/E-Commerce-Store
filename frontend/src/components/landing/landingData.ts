@@ -79,7 +79,7 @@ export const summarizeCategories = (products: Product[]): CategorySummary[] => {
 export const pickProducts = (products: Product[], preferredIds: string[], count: number) => {
   const withImages = products.filter((p) => p.image);
   const picked = preferredIds
-    .map((id) => withImages.find((p) => p._id === id))
+    .map((id) => withImages.find((p) => p._id === id || p.slug === id))
     .filter((p): p is Product => Boolean(p));
   for (const product of withImages) {
     if (picked.length >= count) break;

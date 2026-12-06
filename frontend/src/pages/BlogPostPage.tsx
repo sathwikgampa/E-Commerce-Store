@@ -3,13 +3,14 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, BookOpen, Check, Share2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { BLOG_POSTS } from '../data/blogData';
-import { FALLBACK_PRODUCTS } from '../api/queries';
+import { useProducts } from '../api/queries';
 import ProductCard from '../components/ProductCard';
 import { EmptyState } from '../components/ui/EmptyState';
 import { buttonClasses } from '../components/ui/Button';
 
 const BlogPostPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  const { data: products = [] } = useProducts();
   const post = BLOG_POSTS.find((p) => p.slug === id || p.id === id);
 
   if (!post) {
@@ -26,7 +27,7 @@ const BlogPostPage: React.FC = () => {
   }
 
   const recommended = post.recommendedProductIds
-    ? FALLBACK_PRODUCTS.filter((p) => post.recommendedProductIds?.includes(p._id))
+    ? products.filter((p) => post.recommendedProductIds?.includes(p.slug || p._id) || post.recommendedProductIds?.includes(p._id))
     : [];
   const related = BLOG_POSTS.filter((p) => p.id !== post.id).slice(0, 2);
 

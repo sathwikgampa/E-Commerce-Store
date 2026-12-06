@@ -7,6 +7,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNavigation from './components/BottomNavigation';
 import { isAdminAuthenticated } from './config/adminAuth';
+import { isCustomerAuthenticated } from './config/userAuth';
 
 // Landing Page (eagerly loaded for fast first impression)
 import LandingPage from './pages/LandingPage';
@@ -75,6 +76,15 @@ const RequireAdmin: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   return <>{children}</>;
 };
 
+// Portal pages require a signed-in customer/student session (see config/userAuth.ts)
+const RequirePortal: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const location = useLocation();
+  if (!isCustomerAuthenticated()) {
+    return <Navigate to="/portal/login" replace state={{ from: location.pathname }} />;
+  }
+  return <>{children}</>;
+};
+
 // Storefront shell: Navbar + Footer + mobile tab bar. Checkout gets a focused header.
 const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
@@ -114,7 +124,14 @@ const AppRoutes: React.FC = () => {
         <Suspense fallback={<LoadingFallback tone="navy" />}>
           <Routes>
             <Route path="/portal/login" element={<CustomerPortalLogin />} />
-            <Route path="/portal" element={<CustomerPortalLayout />}>
+            <Route
+              path="/portal"
+              element={
+                <RequirePortal>
+                  <CustomerPortalLayout />
+                </RequirePortal>
+              }
+            >
               <Route index element={<CustomerPortalDashboard />} />
             </Route>
           </Routes>

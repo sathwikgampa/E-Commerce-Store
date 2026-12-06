@@ -13,15 +13,10 @@ import {
   ArrowRight,
   Star,
   CheckCircle,
-  Truck,
-  Heart,
-  ShoppingCart,
   MapPin,
   Phone,
   Clock,
   ArrowUpRight,
-  Package,
-  Users,
   BadgeCheck,
   Instagram,
   Send,
@@ -35,12 +30,9 @@ import 'swiper/css/pagination';
 
 import { useProducts } from '../api/queries';
 import { Product } from '../types';
-import useCartStore from '../store/cartStore';
-import useWishlistStore from '../store/wishlistStore';
 import QuickViewModal from '../components/QuickViewModal';
 import ProductCard from '../components/ProductCard';
 import { toast } from 'sonner';
-import ShinyText from '../components/reactbits/ShinyText';
 import { BLOG_POSTS } from '../data/blogData';
 
 const fadeUp = {
@@ -55,8 +47,6 @@ const stagger = {
 
 const HomePage: React.FC = () => {
   const { data: products = [], isLoading } = useProducts();
-  const addToCart = useCartStore((state) => state.addToCart);
-  const { toggleWishlist, isInWishlist } = useWishlistStore();
 
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);

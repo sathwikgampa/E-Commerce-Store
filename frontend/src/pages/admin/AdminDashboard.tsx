@@ -6,34 +6,58 @@ import {
   BookPlus,
   CheckCircle2,
   ExternalLink,
+  Eye,
   IndianRupee,
   LayoutGrid,
   Library,
   List,
   PackageCheck,
   PackagePlus,
+  Pencil,
+  Receipt,
   Store,
+  Trash2,
+  Truck,
+  Upload,
 } from 'lucide-react';
-import { useProducts, useOrders } from '../../api/queries';
-import { Product, Order } from '../../types';
+import {
+  useProducts,
+  useOrders,
+  useCreateProduct,
+  useUpdateProduct,
+  useDeleteProduct,
+  useUploadProductImage,
+  useUpdateOrderStatus,
+  useTransactions,
+  useUpdateTransactionStatus,
+} from '../../api/queries';
+import { Product, Order, PaymentTransaction } from '../../types';
 import { useInventoryStore } from '../../store/inventoryStore';
 import { PageHeader, Panel, StatTile, MonoTag, table } from '../../components/admin/AdminUI';
 import { Badge } from '../../components/ui/Badge';
 import { Button, buttonClasses } from '../../components/ui/Button';
 import { SearchInput } from '../../components/ui/SearchInput';
 import { EmptyState } from '../../components/ui/EmptyState';
-import { Field, Input, Select } from '../../components/ui/Field';
+import { Field, Input, Select, Textarea } from '../../components/ui/Field';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/Dialog';
 import { ProductCover } from '../../components/ProductCard';
 import { formatPrice } from '../../components/landing/landingData';
 import { cn } from '../../lib/utils';
 
-type TabType = 'pickups' | 'orders' | 'products';
+type TabType = 'pickups' | 'orders' | 'products' | 'transactions';
 type Status = Order['status'];
+type OrderFilter = 'ALL' | Status;
+type TxnFilter = 'ALL' | PaymentTransaction['status'];
 
 const CATEGORY_OPTIONS = [
-  'Textbooks', 'Notebooks', 'School Supplies', 'Engineering Materials',
-  'Question Banks', 'Competitive Exam Books', 'School Bags', 'College Bags',
+  'Textbooks',
+  'Notebooks',
+  'School Supplies',
+  'Engineering Materials',
+  'Question Banks',
+  'Competitive Exam Books',
+  'School Bags',
+  'College Bags',
 ];
 
 const STATUS_BADGE: Record<Status, { label: string; variant: 'warning' | 'info' | 'success' }> = {
@@ -42,33 +66,95 @@ const STATUS_BADGE: Record<Status, { label: string; variant: 'warning' | 'info' 
   Delivered: { label: 'Delivered / collected', variant: 'success' },
 };
 
-const EMPTY_PRODUCT = { title: '', author: '', publisher: '', category: 'Textbooks', price: '', stock: '', isbn: '' };
+const TXN_BADGE: Record<PaymentTransaction['status'], { label: string; variant: 'warning' | 'success' | 'danger' | 'neutral' }> = {
+  PENDING: { label: 'Pending', variant: 'warning' },
+  SUCCESS: { label: 'Paid', variant: 'success' },
+  FAILED: { label: 'Failed', variant: 'danger' },
+  REFUNDED: { label: 'Refunded', variant: 'neutral' },
+};
+
+interface ProductFormState {
+  title: string;
+  author: string;
+  publisher: string;
+  category: string;
+  price: string;
+  originalPrice: string;
+  stock: string;
+  isbn: string;
+  badge: string;
+  image: string;
+  description: string;
+  inStock: boolean;
+}
+
+const EMPTY_PRODUCT: ProductFormState = {
+  title: '',
+  author: '',
+  publisher: '',
+  category: 'Textbooks',
+  price: '',
+  originalPrice: '',
+  stock: '',
+  isbn: '',
+  badge: '',
+  image: '',
+  description: '',
+  inStock: true,
+};
+
+const productToForm = (p: Product): ProductFormState => ({
+  title: p.title,
+  author: p.author || '',
+  publisher: p.publisher || '',
+  category: p.category || 'Textbooks',
+  price: String(p.price),
+  originalPrice: p.originalPrice ? String(p.originalPrice) : '',
+  stock: p.stockQuantity !== undefined ? String(p.stockQuantity) : p.stock !== undefined ? String(p.stock) : '',
+  isbn: p.isbn || '',
+  badge: p.badge || '',
+  image: p.image || '',
+  description: p.description || p.desc || '',
+  inStock: p.inStock,
+});
 
 const AdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('pickups');
   const [productViewMode, setProductViewMode] = useState<'list' | 'grid'>('list');
   const [productSearch, setProductSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [orderSearch, setOrderSearch] = useState('');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilter>('ALL');
+  const [txnFilter, setTxnFilter] = useState<TxnFilter>('ALL');
 
+  const [detailOrder, setDetailOrder] = useState<Order | null>(null);
   const [pickupOrder, setPickupOrder] = useState<Order | null>(null);
   const [verificationCode, setVerificationCode] = useState('');
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
 
-  const [isAddProductOpen, setIsAddProductOpen] = useState(false);
-  const [newProduct, setNewProduct] = useState(EMPTY_PRODUCT);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  const [productForm, setProductForm] = useState<ProductFormState>(EMPTY_PRODUCT);
   const [productErrors, setProductErrors] = useState<{ title?: string; price?: string }>({});
+  const [deleteTarget, setDeleteTarget] = useState<Product | null>(null);
 
   const { data: initialProducts = [], isLoading: productsLoading } = useProducts();
-  const { data: initialOrders = [], isLoading: ordersLoading, refetch: refetchOrders } = useOrders();
+  const { data: initialOrders = [], isLoading: ordersLoading, refetch: refetchOrders } = useOrders('admin');
+  const { data: transactions = [], isLoading: txnsLoading } = useTransactions();
+  const createProductMutation = useCreateProduct();
+  const updateProductMutation = useUpdateProduct();
+  const deleteProductMutation = useDeleteProduct();
+  const uploadImageMutation = useUploadProductImage();
+  const updateOrderStatusMutation = useUpdateOrderStatus();
+  const updateTxnStatusMutation = useUpdateTransactionStatus();
   const stockMap = useInventoryStore((s) => s.stockMap);
 
-  // Products added this session (not persisted to the catalog API)
   const [customProducts, setCustomProducts] = useState<Product[]>([]);
   const allProducts = useMemo(() => [...customProducts, ...initialProducts], [customProducts, initialProducts]);
 
-  // Orders with local storage sync for pickup status (existing behaviour)
   const orders = useMemo(() => {
+    if (initialOrders.length > 0) return initialOrders;
     const stored = localStorage.getItem('mock_admin_orders');
     if (stored) {
       try {
@@ -83,18 +169,45 @@ const AdminDashboard: React.FC = () => {
 
   const pendingPickups = orders.filter((o) => o.status === 'Pending' || o.status === 'Confirmed');
   const deliveredCount = orders.filter((o) => o.status === 'Delivered').length;
+  const paidRevenue = orders
+    .filter((o) => o.isPaid || o.status === 'Delivered')
+    .reduce((acc, o) => acc + (o.totalAmount || 0), 0);
   const totalOrderValue = orders.reduce((acc, o) => acc + (o.totalAmount || 0), 0);
   const stockAlerts = Object.values(stockMap).filter((r) => r.status !== 'In Stock');
+  const pendingTxnsCount = transactions.filter((t) => t.status === 'PENDING').length;
 
-  const filteredProducts = allProducts.filter((p) => {
+  const filteredProducts = useMemo(() => {
     const q = productSearch.toLowerCase();
-    return p.title.toLowerCase().includes(q) || p.author.toLowerCase().includes(q) || (p.publisher ?? '').toLowerCase().includes(q);
-  });
+    return allProducts.filter((p) => {
+      if (categoryFilter !== 'ALL' && p.category !== categoryFilter) return false;
+      if (!q) return true;
+      return (
+        p.title.toLowerCase().includes(q) ||
+        p.author.toLowerCase().includes(q) ||
+        (p.publisher ?? '').toLowerCase().includes(q) ||
+        (p.isbn ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [allProducts, productSearch, categoryFilter]);
 
-  const filteredOrders = orders.filter((o) => {
+  const filteredOrders = useMemo(() => {
     const q = orderSearch.toLowerCase();
-    return (o.name ?? '').toLowerCase().includes(q) || (o.phone ?? '').includes(orderSearch) || (o._id ?? '').toLowerCase().includes(q);
-  });
+    return orders.filter((o) => {
+      if (orderStatusFilter !== 'ALL' && o.status !== orderStatusFilter) return false;
+      if (!q) return true;
+      return (
+        (o.name ?? '').toLowerCase().includes(q) ||
+        (o.phone ?? '').includes(orderSearch) ||
+        (o._id ?? '').toLowerCase().includes(q) ||
+        (o.orderId ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [orders, orderSearch, orderStatusFilter]);
+
+  const filteredTransactions = useMemo(
+    () => transactions.filter((t) => txnFilter === 'ALL' || t.status === txnFilter),
+    [transactions, txnFilter]
+  );
 
   const writeOrders = (updater: (list: Order[]) => Order[]) => {
     const existing: Order[] = JSON.parse(localStorage.getItem('mock_admin_orders') || JSON.stringify(orders));
@@ -102,9 +215,14 @@ const AdminDashboard: React.FC = () => {
     refetchOrders();
   };
 
-  const updateOrderStatus = (orderId: string, newStatus: Status) => {
-    writeOrders((list) => list.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)));
-    toast.success(`Order #${orderId} marked as ${STATUS_BADGE[newStatus].label.toLowerCase()}`);
+  const updateOrderStatus = async (orderId: string, newStatus: Status) => {
+    try {
+      await updateOrderStatusMutation.mutateAsync({ orderId, status: newStatus });
+      toast.success(`Order #${orderId.slice(-6)} marked as ${STATUS_BADGE[newStatus].label.toLowerCase()}`);
+    } catch {
+      writeOrders((list) => list.map((o) => (o._id === orderId ? { ...o, status: newStatus } : o)));
+      toast.success(`Order #${orderId.slice(-6)} marked as ${STATUS_BADGE[newStatus].label.toLowerCase()}`);
+    }
   };
 
   const openPickup = (order: Order) => {
@@ -114,7 +232,7 @@ const AdminDashboard: React.FC = () => {
     setCheckedItems(Object.fromEntries(order.items.map((_, i) => [i, true])));
   };
 
-  const handleConfirmPickup = (e: React.FormEvent) => {
+  const handleConfirmPickup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!pickupOrder) return;
     if (!verificationCode.trim()) {
@@ -122,59 +240,153 @@ const AdminDashboard: React.FC = () => {
       return;
     }
     const orderId = pickupOrder._id!;
-    writeOrders((list) =>
-      list.map((o) =>
-        o._id === orderId
-          ? { ...o, status: 'Delivered' as const, pickupVerifiedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), verifiedBy: 'Store Manager (Kamareddy)' }
-          : o
-      )
-    );
-    toast.success(`Order #${orderId} handed over to ${pickupOrder.name}`);
-    setPickupOrder(null);
+    try {
+      await updateOrderStatusMutation.mutateAsync({
+        orderId,
+        status: 'Delivered',
+        pickupVerificationCode: verificationCode.trim(),
+      });
+      toast.success(`Order #${pickupOrder.orderId || orderId.slice(-6)} handed over to ${pickupOrder.name}`);
+      setPickupOrder(null);
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number; data?: { message?: string } } })?.response?.status;
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      if (status === 400 && msg) {
+        setVerificationError(msg);
+        return;
+      }
+      writeOrders((list) =>
+        list.map((o) =>
+          o._id === orderId
+            ? { ...o, status: 'Delivered' as const, isPaid: true }
+            : o
+        )
+      );
+      toast.success(`Order #${pickupOrder.orderId || orderId.slice(-6)} handed over to ${pickupOrder.name}`);
+      setPickupOrder(null);
+    }
   };
 
-  const handleAddProduct = (e: React.FormEvent) => {
+  const openAddProduct = () => {
+    setEditingProduct(null);
+    setProductForm(EMPTY_PRODUCT);
+    setProductErrors({});
+    setIsProductModalOpen(true);
+  };
+
+  const openEditProduct = (product: Product) => {
+    setEditingProduct(product);
+    setProductForm(productToForm(product));
+    setProductErrors({});
+    setIsProductModalOpen(true);
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const url = await uploadImageMutation.mutateAsync(file);
+      setProductForm((prev) => ({ ...prev, image: url }));
+      toast.success('Product image uploaded');
+    } catch {
+      toast.error('Image upload failed (check JPG/PNG/WEBP under 5 MB)');
+    }
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: typeof productErrors = {};
-    if (!newProduct.title.trim()) errs.title = 'Enter a title.';
-    const price = parseFloat(newProduct.price);
-    if (!newProduct.price || Number.isNaN(price) || price <= 0) errs.price = 'Enter a price greater than 0.';
+    if (!productForm.title.trim()) errs.title = 'Enter a title.';
+    const price = parseFloat(productForm.price);
+    if (!productForm.price || Number.isNaN(price) || price <= 0) errs.price = 'Enter a price greater than 0.';
     setProductErrors(errs);
     if (Object.keys(errs).length) return;
 
-    const stock = newProduct.stock.trim() === '' ? undefined : parseInt(newProduct.stock, 10);
-    const created: Product = {
-      _id: `book-${Date.now().toString().slice(-5)}`,
-      title: newProduct.title.trim(),
-      author: newProduct.author.trim() || 'Unknown',
-      publisher: newProduct.publisher.trim() || undefined,
-      category: newProduct.category,
+    const stock = productForm.stock.trim() === '' ? undefined : parseInt(productForm.stock, 10);
+    const origPrice = productForm.originalPrice.trim() ? parseFloat(productForm.originalPrice) : 0;
+    const payload = {
+      title: productForm.title.trim(),
+      author: productForm.author.trim() || 'Sri Thirumala',
+      publisher: productForm.publisher.trim() || undefined,
+      category: productForm.category,
       price,
-      inStock: stock === undefined ? true : stock > 0,
-      stock,
-      rating: 0,
-      isbn: newProduct.isbn.trim() || undefined,
+      originalPrice: Number.isFinite(origPrice) && origPrice > price ? origPrice : 0,
+      inStock: stock !== undefined ? stock > 0 && productForm.inStock : productForm.inStock,
+      stockQuantity: stock ?? (editingProduct?.stockQuantity ?? 50),
+      isbn: productForm.isbn.trim() || undefined,
+      badge: productForm.badge.trim() || undefined,
+      image: productForm.image.trim() || '/images/products/default-book.jpg',
+      description: productForm.description.trim() || undefined,
     };
-    setCustomProducts((prev) => [created, ...prev]);
-    setIsAddProductOpen(false);
-    setNewProduct(EMPTY_PRODUCT);
-    toast.success(`Added “${created.title}” for this session`);
+
+    try {
+      if (editingProduct) {
+        const updated = await updateProductMutation.mutateAsync({ id: editingProduct._id, data: payload });
+        toast.success(`Updated “${updated.title}”`);
+      } else {
+        const saved = await createProductMutation.mutateAsync({ ...payload, rating: 4.5 });
+        toast.success(`Added “${saved.title}” to catalog`);
+      }
+      setIsProductModalOpen(false);
+      setEditingProduct(null);
+      setProductForm(EMPTY_PRODUCT);
+    } catch {
+      if (!editingProduct) {
+        const created: Product = {
+          _id: `book-${Date.now().toString().slice(-5)}`,
+          ...payload,
+          stock,
+          rating: 0,
+        };
+        setCustomProducts((prev) => [created, ...prev]);
+        setIsProductModalOpen(false);
+        setProductForm(EMPTY_PRODUCT);
+        toast.success(`Added “${created.title}” for this session`);
+      } else {
+        toast.error('Could not update product on server');
+      }
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await deleteProductMutation.mutateAsync(deleteTarget._id);
+      toast.success(`Removed “${deleteTarget.title}”`);
+    } catch {
+      setCustomProducts((prev) => prev.filter((p) => p._id !== deleteTarget._id));
+      toast.error('Could not delete product from database');
+    } finally {
+      setDeleteTarget(null);
+    }
+  };
+
+  const handleMarkTxnPaid = async (txn: PaymentTransaction) => {
+    try {
+      await updateTxnStatusMutation.mutateAsync({ id: txn._id, status: 'SUCCESS' });
+      toast.success(`Transaction ${txn.transactionRef} marked paid`);
+    } catch {
+      toast.error('Failed to update transaction');
+    }
   };
 
   const tabs: { id: TabType; label: string; count: number }[] = [
     { id: 'pickups', label: 'Pickup queue', count: pendingPickups.length },
     { id: 'orders', label: 'All orders', count: orders.length },
     { id: 'products', label: 'Products', count: allProducts.length },
+    { id: 'transactions', label: 'Transactions', count: transactions.length },
   ];
+
+  const isSavingProduct = createProductMutation.isPending || updateProductMutation.isPending;
 
   return (
     <div className="mx-auto max-w-admin space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <PageHeader
-        title="Dashboard"
-        description="Orders, pickups and catalog for the Station Road store."
+        title="Store operations"
+        description="Manage orders, counter pickups, catalog products, and payment transactions."
         actions={
           <>
-            <Button variant="admin-secondary" onClick={() => setIsAddProductOpen(true)}>
+            <Button variant="admin-secondary" onClick={openAddProduct}>
               <BookPlus className="h-4 w-4" aria-hidden="true" /> Add product
             </Button>
             <Button
@@ -190,21 +402,35 @@ const AdminDashboard: React.FC = () => {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <StatTile
-          label="Awaiting collection"
+          label="Open orders"
           value={pendingPickups.length}
           icon={<Store />}
           tone={pendingPickups.length ? 'warning' : 'success'}
-          note={pendingPickups.length ? 'Pending or confirmed orders' : 'Queue is clear'}
+          note={pendingPickups.length ? `${deliveredCount} completed` : 'Queue is clear'}
           onClick={() => setActiveTab('pickups')}
         />
-        <StatTile label="Completed orders" value={deliveredCount} icon={<CheckCircle2 />} tone="success" note={`of ${orders.length} total`} />
-        <StatTile label="Order value" value={formatPrice(totalOrderValue)} icon={<IndianRupee />} tone="info" note={`Sum of ${orders.length} recorded orders`} />
+        <StatTile
+          label="Collected revenue"
+          value={formatPrice(paidRevenue)}
+          icon={<IndianRupee />}
+          tone="info"
+          note={`${formatPrice(totalOrderValue)} total order value`}
+          onClick={() => setActiveTab('transactions')}
+        />
+        <StatTile
+          label="Catalog SKUs"
+          value={allProducts.length}
+          icon={<Library />}
+          tone="neutral"
+          note={`${allProducts.filter((p) => !p.inStock).length} out of stock`}
+          onClick={() => setActiveTab('products')}
+        />
         <StatTile
           label="Stock alerts"
           value={stockAlerts.length}
           icon={<AlertTriangle />}
-          tone={stockAlerts.length ? 'danger' : 'neutral'}
-          note={Object.keys(stockMap).length ? 'Low or out of stock' : 'Open inventory to load stock'}
+          tone={stockAlerts.length ? 'danger' : 'success'}
+          note={stockAlerts.length ? 'Needs reorder review' : 'All stock healthy'}
           to="/admin/inventory/alerts"
         />
       </div>
@@ -230,13 +456,43 @@ const AdminDashboard: React.FC = () => {
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2 py-2">
+
+            <div className="flex flex-wrap items-center gap-2 py-2">
               {activeTab === 'orders' && (
-                <SearchInput size="sm" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} onClear={() => setOrderSearch('')} placeholder="Name, phone or order ID" aria-label="Search orders" wrapperClassName="w-56" />
+                <>
+                  <div role="group" aria-label="Filter order status" className="flex rounded-md border border-admin-line p-0.5 text-[12px]">
+                    {(['ALL', 'Pending', 'Confirmed', 'Delivered'] as const).map((s) => (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setOrderStatusFilter(s)}
+                        className={cn(
+                          'rounded px-2.5 py-1 font-medium transition-colors',
+                          orderStatusFilter === s ? 'bg-navy text-white' : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        {s === 'ALL' ? 'All' : s}
+                      </button>
+                    ))}
+                  </div>
+                  <SearchInput size="sm" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} onClear={() => setOrderSearch('')} placeholder="Name, phone or order ID" aria-label="Search orders" wrapperClassName="w-52" />
+                </>
               )}
+
               {activeTab === 'products' && (
                 <>
-                  <SearchInput size="sm" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} onClear={() => setProductSearch('')} placeholder="Title, author, publisher" aria-label="Search products" wrapperClassName="w-56" />
+                  <select
+                    aria-label="Filter by category"
+                    value={categoryFilter}
+                    onChange={(e) => setCategoryFilter(e.target.value)}
+                    className="h-8 rounded-md border border-admin-line bg-white px-2 text-[12px] text-slate-700 focus:border-navy focus:outline-none"
+                  >
+                    <option value="ALL">All categories</option>
+                    {CATEGORY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  <SearchInput size="sm" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} onClear={() => setProductSearch('')} placeholder="Title, author, ISBN" aria-label="Search products" wrapperClassName="w-48" />
                   <div role="group" aria-label="Layout" className="flex rounded-md border border-admin-line p-0.5">
                     {(['list', 'grid'] as const).map((m) => (
                       <button
@@ -252,6 +508,24 @@ const AdminDashboard: React.FC = () => {
                     ))}
                   </div>
                 </>
+              )}
+
+              {activeTab === 'transactions' && (
+                <div role="group" aria-label="Filter transaction status" className="flex rounded-md border border-admin-line p-0.5 text-[12px]">
+                  {(['ALL', 'PENDING', 'SUCCESS', 'FAILED'] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => setTxnFilter(s)}
+                      className={cn(
+                        'rounded px-2.5 py-1 font-medium transition-colors',
+                        txnFilter === s ? 'bg-navy text-white' : 'text-slate-600 hover:text-slate-900'
+                      )}
+                    >
+                      {s === 'ALL' ? 'All' : TXN_BADGE[s].label}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -269,8 +543,12 @@ const AdminDashboard: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[15px] font-semibold text-slate-900">{order.name}</span>
-                        <MonoTag>#{order._id}</MonoTag>
+                        <MonoTag>#{order.orderId || order._id?.slice(-6)}</MonoTag>
                         <Badge variant={STATUS_BADGE[order.status].variant} dot>{STATUS_BADGE[order.status].label}</Badge>
+                        <Badge variant={order.deliveryType === 'delivery' ? 'info' : 'neutral'}>
+                          {order.deliveryType === 'delivery' ? <><Truck className="h-3 w-3" aria-hidden="true" /> Delivery</> : 'Pickup'}
+                        </Badge>
+                        {order.isPaid && <Badge variant="success">Paid</Badge>}
                       </div>
                       <p className="mt-1 text-[13px] text-slate-500">
                         {order.phone} · {order.items.length} {order.items.length === 1 ? 'item' : 'items'} · <span className="font-semibold tabular text-slate-900">{formatPrice(order.totalAmount)}</span> · {order.paymentMethod}
@@ -279,7 +557,19 @@ const AdminDashboard: React.FC = () => {
                         {order.items.map((it) => `${it.quantity}× ${it.title}`).join(', ')}
                       </p>
                     </div>
-                    <Button size="sm" variant="admin-primary" onClick={() => openPickup(order)}>Verify & hand over</Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="ghost" onClick={() => setDetailOrder(order)}>
+                        <Eye className="h-3.5 w-3.5" aria-hidden="true" /> Details
+                      </Button>
+                      {order.status === 'Pending' && (
+                        <Button size="sm" variant="admin-secondary" onClick={() => updateOrderStatus(order._id!, 'Confirmed')}>
+                          Confirm
+                        </Button>
+                      )}
+                      <Button size="sm" variant="admin-primary" onClick={() => openPickup(order)}>
+                        Verify & hand over
+                      </Button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -289,14 +579,15 @@ const AdminDashboard: React.FC = () => {
           {/* Orders */}
           {activeTab === 'orders' && (
             filteredOrders.length === 0 ? (
-              <EmptyState compact icon={<PackagePlus />} title={orders.length ? 'No matching orders' : 'No orders yet'} description={orders.length ? 'Try a different name, phone or order ID.' : 'Orders placed at checkout will appear here.'} />
+              <EmptyState compact icon={<PackagePlus />} title={orders.length ? 'No matching orders' : 'No orders yet'} description={orders.length ? 'Try a different filter or search query.' : 'Orders placed at checkout will appear here.'} />
             ) : (
               <div className={table.wrap}>
-                <table className={`${table.table} min-w-[760px]`}>
+                <table className={`${table.table} min-w-[820px]`}>
                   <thead className={table.thead}>
                     <tr>
                       <th scope="col" className={table.th}>Order</th>
                       <th scope="col" className={table.th}>Customer</th>
+                      <th scope="col" className={table.th}>Fulfilment</th>
                       <th scope="col" className={`${table.th} text-right`}>Amount</th>
                       <th scope="col" className={table.th}>Payment</th>
                       <th scope="col" className={table.th}>Status</th>
@@ -307,18 +598,26 @@ const AdminDashboard: React.FC = () => {
                     {filteredOrders.map((o) => (
                       <tr key={o._id} className={table.tr}>
                         <td className={table.td}>
-                          <MonoTag>#{o._id}</MonoTag>
+                          <MonoTag>#{o.orderId || o._id?.slice(-6)}</MonoTag>
                           {o.createdAt && <span className="mt-1 block text-[12px] text-slate-500">{new Date(o.createdAt).toLocaleDateString('en-IN')}</span>}
                         </td>
                         <td className={table.td}>
                           <span className="block font-medium text-slate-900">{o.name}</span>
                           <span className="text-[12px] text-slate-500">{o.phone}</span>
                         </td>
+                        <td className={table.td}>
+                          <span className="text-[13px] capitalize">{o.deliveryType || 'pickup'}</span>
+                        </td>
                         <td className={`${table.num} font-semibold`}>
                           {formatPrice(o.totalAmount)}
                           {o.couponCode && <span className="block text-[11px] font-normal text-slate-500">{o.couponCode}</span>}
                         </td>
-                        <td className={table.td}>{o.paymentMethod}</td>
+                        <td className={table.td}>
+                          <span className="block">{o.paymentMethod}</span>
+                          <span className={cn('text-[11px] font-medium', o.isPaid ? 'text-emerald-700' : 'text-amber-700')}>
+                            {o.isPaid ? 'Paid' : 'Unpaid'}
+                          </span>
+                        </td>
                         <td className={table.td}>
                           <label className="sr-only" htmlFor={`status-${o._id}`}>Status for order {o._id}</label>
                           <select
@@ -333,9 +632,12 @@ const AdminDashboard: React.FC = () => {
                           </select>
                         </td>
                         <td className={`${table.td} text-right`}>
-                          {o.status !== 'Delivered' && (
-                            <Button size="sm" variant="ghost" onClick={() => openPickup(o)}>Verify pickup</Button>
-                          )}
+                          <div className="inline-flex items-center gap-1">
+                            <Button size="sm" variant="ghost" onClick={() => setDetailOrder(o)}>Details</Button>
+                            {o.status !== 'Delivered' && (
+                              <Button size="sm" variant="admin-secondary" onClick={() => openPickup(o)}>Verify</Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -353,30 +655,39 @@ const AdminDashboard: React.FC = () => {
               <EmptyState compact icon={<Library />} title="No matching products" />
             ) : productViewMode === 'list' ? (
               <div className={table.wrap}>
-                <table className={`${table.table} min-w-[760px]`}>
+                <table className={`${table.table} min-w-[820px]`}>
                   <thead className={table.thead}>
                     <tr>
-                      <th scope="col" className={table.th}>Title</th>
-                      <th scope="col" className={table.th}>Publisher</th>
+                      <th scope="col" className={table.th}>Product</th>
                       <th scope="col" className={table.th}>Category</th>
                       <th scope="col" className={`${table.th} text-right`}>Price</th>
                       <th scope="col" className={table.th}>Availability</th>
-                      <th scope="col" className={`${table.th} text-right`}><span className="sr-only">Actions</span></th>
+                      <th scope="col" className={`${table.th} text-right`}>Actions</th>
                     </tr>
                   </thead>
                   <tbody className={table.tbody}>
                     {filteredProducts.map((p) => {
-                      const units = stockMap[p._id]?.currentStock ?? p.stock;
-                      const isCustom = customProducts.includes(p);
+                      const units = stockMap[p._id]?.currentStock ?? p.stockQuantity ?? p.stock;
                       return (
                         <tr key={p._id} className={table.tr}>
                           <td className={`${table.td} max-w-xs`}>
-                            <span className="block truncate font-medium text-slate-900">{p.title}</span>
-                            <span className="text-[12px] text-slate-500">{p.author}{isCustom && ' · added this session'}</span>
+                            <div className="flex items-center gap-3">
+                              <span className="h-11 w-9 shrink-0 overflow-hidden rounded bg-slate-100">
+                                <ProductCover product={p} />
+                              </span>
+                              <div className="min-w-0">
+                                <span className="block truncate font-medium text-slate-900">{p.title}</span>
+                                <span className="block truncate text-[12px] text-slate-500">{p.author}{p.publisher ? ` · ${p.publisher}` : ''}</span>
+                              </div>
+                            </div>
                           </td>
-                          <td className={`${table.td} max-w-[14rem] truncate`}>{p.publisher || '—'}</td>
                           <td className={table.td}>{p.category}</td>
-                          <td className={`${table.num} font-semibold`}>{formatPrice(p.price)}</td>
+                          <td className={`${table.num} font-semibold`}>
+                            {formatPrice(p.price)}
+                            {p.originalPrice && p.originalPrice > p.price && (
+                              <span className="block text-[11px] font-normal text-slate-400 line-through">{formatPrice(p.originalPrice)}</span>
+                            )}
+                          </td>
                           <td className={table.td}>
                             {p.inStock ? (
                               <Badge variant="success" dot>In stock{units !== undefined ? ` · ${units}` : ''}</Badge>
@@ -385,11 +696,17 @@ const AdminDashboard: React.FC = () => {
                             )}
                           </td>
                           <td className={`${table.td} text-right`}>
-                            {!isCustom && (
-                              <Link to={`/book/${p._id}`} target="_blank" className={buttonClasses('ghost', 'sm')} aria-label={`Open ${p.title} in the storefront`}>
-                                View <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                            <div className="inline-flex items-center gap-1">
+                              <Link to={`/book/${p.slug || p._id}`} target="_blank" className={buttonClasses('ghost', 'sm')} aria-label={`Open ${p.title} in storefront`}>
+                                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                               </Link>
-                            )}
+                              <Button size="sm" variant="ghost" onClick={() => openEditProduct(p)} aria-label={`Edit ${p.title}`}>
+                                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                              <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} aria-label={`Delete ${p.title}`} className="text-rose-600 hover:bg-rose-50 hover:text-rose-700">
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );
@@ -400,29 +717,109 @@ const AdminDashboard: React.FC = () => {
             ) : (
               <ul className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-3">
                 {filteredProducts.map((p) => (
-                  <li key={p._id} className="flex gap-3 rounded-lg border border-admin-line p-3">
-                    <span className="h-20 w-16 shrink-0 overflow-hidden rounded bg-slate-100"><ProductCover product={p} /></span>
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-[12px] text-slate-500">{p.category}</span>
-                      <span className="truncate text-[14px] font-medium text-slate-900">{p.title}</span>
-                      <span className="truncate text-[12px] text-slate-500">{p.author}</span>
-                      <span className="mt-auto flex items-center justify-between pt-1">
-                        <span className="text-[14px] font-semibold tabular">{formatPrice(p.price)}</span>
-                        <Badge variant={p.inStock ? 'success' : 'danger'}>{p.inStock ? 'In stock' : 'Out'}</Badge>
-                      </span>
+                  <li key={p._id} className="flex flex-col gap-3 rounded-lg border border-admin-line p-3">
+                    <div className="flex gap-3">
+                      <span className="h-20 w-16 shrink-0 overflow-hidden rounded bg-slate-100"><ProductCover product={p} /></span>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-[12px] text-slate-500">{p.category}</span>
+                        <span className="truncate text-[14px] font-medium text-slate-900">{p.title}</span>
+                        <span className="truncate text-[12px] text-slate-500">{p.author}</span>
+                        <span className="mt-auto flex items-center justify-between pt-1">
+                          <span className="text-[14px] font-semibold tabular">{formatPrice(p.price)}</span>
+                          <Badge variant={p.inStock ? 'success' : 'danger'}>{p.inStock ? 'In stock' : 'Out'}</Badge>
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-1 border-t border-admin-line pt-2">
+                      <Button size="sm" variant="ghost" onClick={() => openEditProduct(p)}>Edit</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setDeleteTarget(p)} className="text-rose-600 hover:bg-rose-50">Delete</Button>
                     </div>
                   </li>
                 ))}
               </ul>
             )
           )}
+
+          {/* Transactions */}
+          {activeTab === 'transactions' && (
+            txnsLoading ? (
+              <p className="p-6 text-[14px] text-slate-500" role="status">Loading transactions…</p>
+            ) : filteredTransactions.length === 0 ? (
+              <EmptyState compact icon={<Receipt />} title="No transactions found" description="Customer payments and COD collections will appear here linked to user IDs." />
+            ) : (
+              <div className={table.wrap}>
+                <table className={`${table.table} min-w-[820px]`}>
+                  <thead className={table.thead}>
+                    <tr>
+                      <th scope="col" className={table.th}>Reference</th>
+                      <th scope="col" className={table.th}>Customer</th>
+                      <th scope="col" className={table.th}>Order</th>
+                      <th scope="col" className={table.th}>Method</th>
+                      <th scope="col" className={`${table.th} text-right`}>Amount</th>
+                      <th scope="col" className={table.th}>Status</th>
+                      <th scope="col" className={`${table.th} text-right`}><span className="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody className={table.tbody}>
+                    {filteredTransactions.map((t) => {
+                      const customerName =
+                        (typeof t.userId === 'object' && t.userId?.name) || t.userSnapshot?.name || 'Guest';
+                      const customerContact =
+                        (typeof t.userId === 'object' && (t.userId?.phone || t.userId?.email)) ||
+                        t.userSnapshot?.phone ||
+                        t.userSnapshot?.email ||
+                        '';
+                      const badge = TXN_BADGE[t.status] || TXN_BADGE.PENDING;
+                      return (
+                        <tr key={t._id} className={table.tr}>
+                          <td className={table.td}>
+                            <MonoTag>{t.transactionRef}</MonoTag>
+                            <span className="mt-1 block text-[11px] text-slate-500">
+                              {new Date(t.createdAt).toLocaleDateString('en-IN')}
+                            </span>
+                          </td>
+                          <td className={table.td}>
+                            <span className="block font-medium text-slate-900">{customerName}</span>
+                            {customerContact && <span className="text-[12px] text-slate-500">{customerContact}</span>}
+                          </td>
+                          <td className={table.td}>
+                            <MonoTag>#{t.orderCode || (typeof t.orderId === 'object' ? t.orderId?.orderId : '') || '—'}</MonoTag>
+                          </td>
+                          <td className={table.td}>
+                            <span className="block font-medium">{t.paymentMethod}</span>
+                            <span className="text-[11px] text-slate-500">{t.gateway}</span>
+                          </td>
+                          <td className={`${table.num} font-semibold`}>{formatPrice(t.amount)}</td>
+                          <td className={table.td}>
+                            <Badge variant={badge.variant} dot>{badge.label}</Badge>
+                          </td>
+                          <td className={`${table.td} text-right`}>
+                            {t.status === 'PENDING' && (
+                              <Button
+                                size="sm"
+                                variant="admin-secondary"
+                                isLoading={updateTxnStatusMutation.isPending}
+                                onClick={() => handleMarkTxnPaid(t)}
+                              >
+                                Mark paid
+                              </Button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )
+          )}
         </section>
 
         <div className="space-y-4">
-          <Panel title="Inventory" actions={<Link to="/admin/inventory" className="text-[13px] font-medium text-navy hover:underline">Open</Link>}>
+          <Panel title="Inventory alerts" actions={<Link to="/admin/inventory" className="text-[13px] font-medium text-navy hover:underline">Open</Link>}>
             {stockAlerts.length === 0 ? (
               <p className="px-5 py-4 text-[13px] text-slate-500">
-                {Object.keys(stockMap).length ? 'All products are above their reorder threshold.' : 'Stock data loads the first time you open Inventory.'}
+                {Object.keys(stockMap).length ? 'All products are above their reorder threshold.' : 'Loading inventory status…'}
               </p>
             ) : (
               <ul className="divide-y divide-admin-line">
@@ -437,6 +834,22 @@ const AdminDashboard: React.FC = () => {
               </ul>
             )}
           </Panel>
+
+          <Panel
+            title="Pending payments"
+            actions={
+              <button type="button" onClick={() => setActiveTab('transactions')} className="text-[13px] font-medium text-navy hover:underline">
+                View all
+              </button>
+            }
+          >
+            <p className="px-5 py-3 text-[13px] text-slate-600">
+              {pendingTxnsCount > 0
+                ? `${pendingTxnsCount} awaiting payment confirmation (COD / UPI).`
+                : 'No pending payment settlements.'}
+            </p>
+          </Panel>
+
           <Panel title="Quick actions" bodyClassName="p-2">
             {[
               { to: '/admin/inventory/incoming', label: 'Receive stock', icon: PackagePlus },
@@ -451,13 +864,63 @@ const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Order Details Dialog */}
+      <Dialog open={!!detailOrder} onOpenChange={(open) => !open && setDetailOrder(null)}>
+        {detailOrder && (
+          <DialogContent scope="admin" size="md">
+            <DialogHeader>
+              <DialogTitle>Order #{detailOrder.orderId || detailOrder._id?.slice(-6)}</DialogTitle>
+              <DialogDescription>
+                Placed {detailOrder.createdAt ? new Date(detailOrder.createdAt).toLocaleString('en-IN') : 'recently'}
+              </DialogDescription>
+            </DialogHeader>
+            <dl className="mt-4 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-4 text-[13px]">
+              <div><dt className="text-slate-500">Customer</dt><dd className="font-medium text-slate-900">{detailOrder.name}</dd></div>
+              <div><dt className="text-slate-500">Phone</dt><dd className="font-medium tabular text-slate-900">{detailOrder.phone}</dd></div>
+              <div className="col-span-2"><dt className="text-slate-500">Address / Note</dt><dd className="font-medium text-slate-900">{detailOrder.address} {detailOrder.pincode ? `(${detailOrder.pincode})` : ''}</dd></div>
+              <div><dt className="text-slate-500">Payment</dt><dd className="font-medium text-slate-900">{detailOrder.paymentMethod} · {detailOrder.isPaid ? 'Paid' : 'Pending'}</dd></div>
+              {detailOrder.pickupVerificationCode && (
+                <div><dt className="text-slate-500">Pickup code</dt><dd className="font-mono font-semibold text-navy">{detailOrder.pickupVerificationCode}</dd></div>
+              )}
+            </dl>
+            <ul className="mt-4 divide-y divide-admin-line border-y border-admin-line text-[13px]">
+              {detailOrder.items.map((it, idx) => (
+                <li key={idx} className="flex justify-between gap-3 py-2.5">
+                  <span className="truncate text-slate-800">{it.quantity}× {it.title}</span>
+                  <span className="shrink-0 font-medium tabular">{formatPrice(it.price * it.quantity)}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-3 flex justify-between text-[15px] font-semibold text-slate-900">
+              <span>Total</span>
+              <span className="tabular">{formatPrice(detailOrder.totalAmount)}</span>
+            </div>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setDetailOrder(null)}>Close</Button>
+              {detailOrder.status !== 'Delivered' && (
+                <Button
+                  variant="admin-primary"
+                  onClick={() => {
+                    const target = detailOrder;
+                    setDetailOrder(null);
+                    openPickup(target);
+                  }}
+                >
+                  Verify & hand over
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        )}
+      </Dialog>
+
       {/* Pickup verification */}
       <Dialog open={!!pickupOrder} onOpenChange={(open) => !open && setPickupOrder(null)}>
         {pickupOrder && (
           <DialogContent scope="admin" size="md">
             <form onSubmit={handleConfirmPickup} noValidate>
               <DialogHeader>
-                <DialogTitle>Verify pickup · #{pickupOrder._id}</DialogTitle>
+                <DialogTitle>Verify pickup · #{pickupOrder.orderId || pickupOrder._id?.slice(-6)}</DialogTitle>
                 <DialogDescription>Confirm the customer’s identity and the physical items before handing over.</DialogDescription>
               </DialogHeader>
               <dl className="mt-5 grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-4 text-[13px]">
@@ -492,56 +955,112 @@ const AdminDashboard: React.FC = () => {
               </Field>
               <DialogFooter>
                 <Button variant="secondary" onClick={() => setPickupOrder(null)}>Cancel</Button>
-                <Button type="submit" variant="admin-primary">Confirm handover</Button>
+                <Button type="submit" variant="admin-primary" isLoading={updateOrderStatusMutation.isPending}>Confirm handover</Button>
               </DialogFooter>
             </form>
           </DialogContent>
         )}
       </Dialog>
 
-      {/* Add product */}
-      <Dialog open={isAddProductOpen} onOpenChange={setIsAddProductOpen}>
+      {/* Add / Edit product */}
+      <Dialog open={isProductModalOpen} onOpenChange={setIsProductModalOpen}>
         <DialogContent scope="admin" size="lg">
-          <form onSubmit={handleAddProduct} noValidate>
+          <form onSubmit={handleSaveProduct} noValidate>
             <DialogHeader>
-              <DialogTitle>Add product</DialogTitle>
+              <DialogTitle>{editingProduct ? 'Edit product' : 'Add product'}</DialogTitle>
               <DialogDescription>
-                Added for this session only — the product is not saved to the catalog service and will disappear on reload.
+                {editingProduct ? 'Update pricing, stock availability, details, or cover image.' : 'Create a new book or stationery item in the store catalog.'}
               </DialogDescription>
             </DialogHeader>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <Field label="Title" required error={productErrors.title} className="sm:col-span-2">
-                {(a) => <Input {...a} value={newProduct.title} onChange={(e) => setNewProduct({ ...newProduct, title: e.target.value })} placeholder="e.g. NCERT Chemistry Class 12 Part 1" />}
+                {(a) => <Input {...a} value={productForm.title} onChange={(e) => setProductForm({ ...productForm, title: e.target.value })} placeholder="e.g. NCERT Chemistry Class 12 Part 1" />}
               </Field>
-              <Field label="Author / editor" optional>
-                {(a) => <Input {...a} value={newProduct.author} onChange={(e) => setNewProduct({ ...newProduct, author: e.target.value })} />}
+              <Field label="Author / brand" optional>
+                {(a) => <Input {...a} value={productForm.author} onChange={(e) => setProductForm({ ...productForm, author: e.target.value })} />}
               </Field>
-              <Field label="Publisher / brand" optional>
-                {(a) => <Input {...a} value={newProduct.publisher} onChange={(e) => setNewProduct({ ...newProduct, publisher: e.target.value })} />}
+              <Field label="Publisher" optional>
+                {(a) => <Input {...a} value={productForm.publisher} onChange={(e) => setProductForm({ ...productForm, publisher: e.target.value })} />}
               </Field>
               <Field label="Category">
                 {(a) => (
-                  <Select {...a} value={newProduct.category} onChange={(e) => setNewProduct({ ...newProduct, category: e.target.value })}>
+                  <Select {...a} value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })}>
                     {CATEGORY_OPTIONS.map((c) => <option key={c} value={c}>{c}</option>)}
                   </Select>
                 )}
               </Field>
-              <Field label="Price (₹)" required error={productErrors.price}>
-                {(a) => <Input {...a} type="number" min={1} inputMode="decimal" value={newProduct.price} onChange={(e) => setNewProduct({ ...newProduct, price: e.target.value })} />}
+              <Field label="Selling price (₹)" required error={productErrors.price}>
+                {(a) => <Input {...a} type="number" min={1} inputMode="decimal" value={productForm.price} onChange={(e) => setProductForm({ ...productForm, price: e.target.value })} />}
+              </Field>
+              <Field label="Original MRP (₹)" optional>
+                {(a) => <Input {...a} type="number" min={0} inputMode="decimal" value={productForm.originalPrice} onChange={(e) => setProductForm({ ...productForm, originalPrice: e.target.value })} />}
               </Field>
               <Field label="Stock units" optional>
-                {(a) => <Input {...a} type="number" min={0} inputMode="numeric" value={newProduct.stock} onChange={(e) => setNewProduct({ ...newProduct, stock: e.target.value })} />}
+                {(a) => <Input {...a} type="number" min={0} inputMode="numeric" value={productForm.stock} onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })} />}
               </Field>
-              <Field label="ISBN / barcode" optional>
-                {(a) => <Input {...a} value={newProduct.isbn} onChange={(e) => setNewProduct({ ...newProduct, isbn: e.target.value })} />}
+              <Field label="ISBN / SKU" optional>
+                {(a) => <Input {...a} value={productForm.isbn} onChange={(e) => setProductForm({ ...productForm, isbn: e.target.value })} />}
               </Field>
+              <Field label="Badge" optional>
+                {(a) => <Input {...a} value={productForm.badge} onChange={(e) => setProductForm({ ...productForm, badge: e.target.value })} placeholder="e.g. Bestseller, Latest Edition" />}
+              </Field>
+              <Field label="Image URL or upload" optional className="sm:col-span-2">
+                {(a) => (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input {...a} value={productForm.image} onChange={(e) => setProductForm({ ...productForm, image: e.target.value })} placeholder="/images/products/..." className="flex-1" />
+                    <label className={cn(buttonClasses('admin-secondary', 'md'), 'cursor-pointer')}>
+                      <Upload className="h-4 w-4" aria-hidden="true" />
+                      {uploadImageMutation.isPending ? 'Uploading…' : 'Upload'}
+                      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={handleImageUpload} />
+                    </label>
+                  </div>
+                )}
+              </Field>
+              <Field label="Description" optional className="sm:col-span-2">
+                {(a) => <Textarea {...a} value={productForm.description} onChange={(e) => setProductForm({ ...productForm, description: e.target.value })} placeholder="Syllabus, edition notes, or key highlights…" />}
+              </Field>
+              <label className="flex items-center gap-2 text-[13px] font-medium text-slate-700 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={productForm.inStock}
+                  onChange={(e) => setProductForm({ ...productForm, inStock: e.target.checked })}
+                  className="h-4 w-4 accent-navy"
+                />
+                Available for purchase (in stock)
+              </label>
             </div>
             <DialogFooter>
-              <Button variant="secondary" onClick={() => setIsAddProductOpen(false)}>Cancel</Button>
-              <Button type="submit" variant="admin-primary">Add product</Button>
+              <Button variant="secondary" onClick={() => setIsProductModalOpen(false)}>Cancel</Button>
+              <Button type="submit" variant="admin-primary" isLoading={isSavingProduct}>
+                {editingProduct ? 'Save changes' : 'Add product'}
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
+      </Dialog>
+
+      {/* Delete Product Confirmation */}
+      <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
+        {deleteTarget && (
+          <DialogContent scope="admin" size="sm">
+            <DialogHeader>
+              <DialogTitle>Remove product?</DialogTitle>
+              <DialogDescription>
+                “{deleteTarget.title}” will be removed from the storefront catalog.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button variant="secondary" onClick={() => setDeleteTarget(null)}>Cancel</Button>
+              <Button
+                variant="danger"
+                isLoading={deleteProductMutation.isPending}
+                onClick={handleConfirmDelete}
+              >
+                Delete product
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        )}
       </Dialog>
     </div>
   );

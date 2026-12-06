@@ -5,7 +5,13 @@ const ReviewSchema = new mongoose.Schema(
     product: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Product',
-      required: true
+      index: true,
+      default: null
+    },
+    productIdString: {
+      type: String,
+      index: true,
+      default: ''
     },
     user: {
       type: mongoose.Schema.Types.ObjectId,
@@ -45,5 +51,7 @@ const ReviewSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+ReviewSchema.index({ product: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Review', ReviewSchema);

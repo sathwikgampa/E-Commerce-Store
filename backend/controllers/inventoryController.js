@@ -110,14 +110,18 @@ const getTransactions = async (req, res) => {
 // @access  Admin
 const addIncomingStock = async (req, res) => {
   try {
-    const { productId, productTitle, quantity, supplierName, invoiceNumber, unitCost, notes } = req.body;
+    const { productId, productTitle, quantity, supplierName, invoiceNumber, unitCost, notes, userId } = req.body;
+    const actorId = req.user?._id || req.user?.id || userId;
+    const resolvedUserId = actorId && mongoose.Types.ObjectId.isValid(actorId) ? actorId : null;
 
     if (!quantity || quantity <= 0) {
       return res.status(400).json({ message: 'Quantity must be greater than zero' });
     }
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(productId)) {
-      const product = await Product.findById(productId);
+    if (mongoose.connection.readyState === 1 && productId) {
+      const product = mongoose.Types.ObjectId.isValid(productId)
+        ? await Product.findById(productId)
+        : await Product.findOne({ slug: String(productId) });
       if (product) {
         const prev = product.stockQuantity || 0;
         const next = prev + Number(quantity);
@@ -126,6 +130,7 @@ const addIncomingStock = async (req, res) => {
         await product.save();
 
         const txn = new InventoryTransaction({
+          userId: resolvedUserId,
           product: product._id,
           productTitle: product.title,
           type: 'INCOMING',
@@ -168,14 +173,18 @@ const addIncomingStock = async (req, res) => {
 // @access  Admin
 const addOutgoingStock = async (req, res) => {
   try {
-    const { productId, productTitle, quantity, type, reason } = req.body;
+    const { productId, productTitle, quantity, type, reason, userId } = req.body;
+    const actorId = req.user?._id || req.user?.id || userId;
+    const resolvedUserId = actorId && mongoose.Types.ObjectId.isValid(actorId) ? actorId : null;
 
     if (!quantity || quantity <= 0) {
       return res.status(400).json({ message: 'Quantity must be greater than zero' });
     }
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(productId)) {
-      const product = await Product.findById(productId);
+    if (mongoose.connection.readyState === 1 && productId) {
+      const product = mongoose.Types.ObjectId.isValid(productId)
+        ? await Product.findById(productId)
+        : await Product.findOne({ slug: String(productId) });
       if (product) {
         const prev = product.stockQuantity || 0;
         const next = Math.max(0, prev - Number(quantity));
@@ -184,6 +193,7 @@ const addOutgoingStock = async (req, res) => {
         await product.save();
 
         const txn = new InventoryTransaction({
+          userId: resolvedUserId,
           product: product._id,
           productTitle: product.title,
           type: type || 'OUTGOING',
@@ -266,6 +276,7 @@ const createSupplier = async (req, res) => {
 };
 
 module.exports = {
+  inMemorySuppliers,
   getDashboardStats,
   getTransactions,
   addIncomingStock,

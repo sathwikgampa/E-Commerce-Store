@@ -4,9 +4,10 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { toast } from 'sonner';
-import { AlertCircle, Banknote, Check, CheckCircle2, MessageCircle, QrCode, Store, Truck } from 'lucide-react';
+import { AlertCircle, Banknote, Check, CheckCircle2, CreditCard, MessageCircle, QrCode, Store, Truck } from 'lucide-react';
 import useCartStore from '../store/cartStore';
-import { useSubmitOrder } from '../api/queries';
+import { useSubmitOrder, usePaymentConfig, createRazorpayOrder, verifyRazorpayPayment } from '../api/queries';
+import { getUserProfile } from '../config/userAuth';
 import { Order } from '../types';
 import { Field, Input } from '../components/ui/Field';
 import { Button, buttonClasses } from '../components/ui/Button';
@@ -19,6 +20,7 @@ import { cn } from '../lib/utils';
 const checkoutSchema = z.object({
   name: z.string().min(3, { message: 'Full name must be at least 3 characters long' }),
   phone: z.string().regex(/^[6-9]\d{9}$/, { message: 'Enter a valid 10-digit Indian mobile number' }),
+  email: z.string().email({ message: 'Enter a valid email address' }).optional().or(z.literal('')),
   pincode: z.string().regex(/^\d{6}$/, { message: 'Pincode must be exactly 6 digits' }),
   address: z.string().min(10, { message: 'Please provide full street, house number, or school landmark' }),
   orderNotes: z.string().optional(),
@@ -26,6 +28,23 @@ const checkoutSchema = z.object({
 
 type CheckoutFormValues = z.infer<typeof checkoutSchema>;
 type PlacedOrder = Order & { _id: string; orderNotes?: string };
+
+interface RazorpayCheckoutInstance {
+  open: () => void;
+}
+interface RazorpayWindow extends Window {
+  Razorpay?: new (options: Record<string, unknown>) => RazorpayCheckoutInstance;
+}
+
+const loadRazorpayScript = (): Promise<boolean> =>
+  new Promise((resolve) => {
+    if ((window as RazorpayWindow).Razorpay) return resolve(true);
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
 
 const Steps: React.FC<{ current: 1 | 2 | 3 }> = ({ current }) => {
   const steps = ['Cart', 'Details & payment', 'Confirmation'];
@@ -98,17 +117,26 @@ const CheckoutPage: React.FC = () => {
   const { items, getTotalPrice, clearCart, couponCode } = useCartStore();
   const navigate = useNavigate();
   const submitOrderMutation = useSubmitOrder();
+  const { data: paymentConfig } = usePaymentConfig();
+  const profile = getUserProfile();
 
   const [deliveryType, setDeliveryType] = useState<DeliveryType>('pickup');
-  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'UPI'>('COD');
+  const [paymentMethod, setPaymentMethod] = useState<'COD' | 'UPI' | 'ONLINE'>('COD');
   const [placedOrder, setPlacedOrder] = useState<PlacedOrder | null>(null);
+  const [isPayingOnline, setIsPayingOnline] = useState(false);
 
   const subtotal = getTotalPrice();
   const totals = computeTotals(subtotal, couponCode, deliveryType);
 
   const { register, handleSubmit, formState: { errors } } = useForm<CheckoutFormValues>({
     resolver: zodResolver(checkoutSchema),
-    defaultValues: { pincode: '503111', address: '', orderNotes: '' },
+    defaultValues: {
+      name: profile?.name ?? '',
+      email: profile?.email ?? '',
+      pincode: '503111',
+      address: '',
+      orderNotes: '',
+    },
   });
 
   // Redirect if cart is empty and no order has just been placed
@@ -116,15 +144,29 @@ const CheckoutPage: React.FC = () => {
     if (items.length === 0 && !placedOrder) navigate('/cart');
   }, [items, placedOrder, navigate]);
 
+  const finalizePlacedOrder = (placed: PlacedOrder, message: string) => {
+    saveOrder({ ...placed, createdAt: placed.createdAt! });
+    setPlacedOrder(placed);
+    clearCart();
+    window.scrollTo(0, 0);
+    toast.success('Order placed', { description: message });
+  };
+
   const onSubmit = (values: CheckoutFormValues) => {
-    const orderData: Order = {
+    const orderData: Order & { email?: string } = {
       name: values.name,
       phone: values.phone,
+      ...(values.email ? { email: values.email } : {}),
       pincode: values.pincode,
       address:
         deliveryType === 'pickup' ? `Store Pickup: Station Road, Kamareddy (Note: ${values.address})` : values.address,
       paymentMethod,
-      items: items.map((item) => ({ title: item.product.title, price: item.product.price, quantity: item.quantity })),
+      items: items.map((item) => ({
+        product: item.product._id,
+        title: item.product.title,
+        price: item.product.price,
+        quantity: item.quantity,
+      })),
       totalAmount: totals.total,
       status: 'Pending',
       deliveryType,
@@ -133,18 +175,67 @@ const CheckoutPage: React.FC = () => {
     };
 
     submitOrderMutation.mutate(orderData, {
-      onSuccess: (data) => {
+      onSuccess: async (data) => {
         const placed: PlacedOrder = {
           ...orderData,
           _id: data?._id || `STM-${Date.now().toString().slice(-6)}`,
+          orderId: data?.orderId,
+          pickupVerificationCode: data?.pickupVerificationCode,
           createdAt: data?.createdAt || new Date().toISOString(),
           orderNotes: values.orderNotes,
         };
-        saveOrder({ ...placed, createdAt: placed.createdAt! });
-        setPlacedOrder(placed);
-        clearCart();
-        window.scrollTo(0, 0);
-        toast.success('Order placed', { description: 'The store will contact you to confirm.' });
+
+        if (paymentMethod === 'ONLINE' && paymentConfig?.razorpayEnabled) {
+          setIsPayingOnline(true);
+          try {
+            const loaded = await loadRazorpayScript();
+            const RzpCtor = (window as RazorpayWindow).Razorpay;
+            if (!loaded || !RzpCtor) {
+              throw new Error('Could not load Razorpay checkout.');
+            }
+            const rzpOrder = await createRazorpayOrder({
+              amount: totals.total,
+              orderId: placed._id,
+              receipt: placed.orderId || placed._id,
+            });
+            const rzp = new RzpCtor({
+              key: rzpOrder.keyId,
+              amount: rzpOrder.amount,
+              currency: rzpOrder.currency,
+              name: paymentConfig.merchantName,
+              description: `Order #${placed.orderId || placed._id}`,
+              order_id: rzpOrder.id,
+              prefill: {
+                name: values.name,
+                contact: values.phone,
+                ...(values.email ? { email: values.email } : {}),
+              },
+              handler: async (resp: {
+                razorpay_order_id: string;
+                razorpay_payment_id: string;
+                razorpay_signature: string;
+              }) => {
+                await verifyRazorpayPayment({ ...resp, orderId: placed._id });
+                setIsPayingOnline(false);
+                finalizePlacedOrder({ ...placed, status: 'Confirmed', isPaid: true }, 'Payment verified and order confirmed.');
+              },
+              modal: {
+                ondismiss: () => {
+                  setIsPayingOnline(false);
+                  finalizePlacedOrder(placed, 'Order saved as pending — complete payment at pickup or retry.');
+                },
+              },
+            });
+            rzp.open();
+            return;
+          } catch {
+            setIsPayingOnline(false);
+            finalizePlacedOrder(placed, 'Online payment unavailable — saved order as pending.');
+            return;
+          }
+        }
+
+        finalizePlacedOrder(placed, 'The store will contact you to confirm.');
       },
       onError: (err) => {
         console.error(err);
@@ -183,9 +274,15 @@ const CheckoutPage: React.FC = () => {
             <div>
               <dt className="text-store-charcoal-light">Payment</dt>
               <dd className="mt-0.5 font-medium text-store-charcoal">
-                {placedOrder.paymentMethod === 'UPI' ? 'UPI (pay once confirmed)' : 'Cash on delivery / at counter'}
+                {placedOrder.paymentMethod === 'UPI' ? 'UPI (pay once confirmed)' : placedOrder.paymentMethod === 'ONLINE' ? 'Online payment' : 'Cash on delivery / at counter'}
               </dd>
             </div>
+            {placedOrder.pickupVerificationCode && (
+              <div>
+                <dt className="text-store-charcoal-light">Pickup verification code</dt>
+                <dd className="mt-0.5 font-mono font-semibold text-store-charcoal">{placedOrder.pickupVerificationCode}</dd>
+              </div>
+            )}
           </dl>
           <ul className="mt-5 divide-y divide-store-line border-y border-store-line text-[14px]">
             {placedOrder.items.map((it, i) => (
@@ -288,12 +385,15 @@ const CheckoutPage: React.FC = () => {
               <Field label="Order note" optional>
                 {(a) => <Input {...a} {...register('orderNotes')} placeholder="e.g. Telugu medium edition" />}
               </Field>
+              <Field label="Email address" optional error={errors.email?.message} hint="For order confirmation receipt">
+                {(a) => <Input {...a} {...register('email')} type="email" autoComplete="email" placeholder="you@example.com" />}
+              </Field>
             </div>
           </fieldset>
 
           <fieldset>
             <legend className="font-sans text-lg font-semibold text-store-charcoal">3. Payment</legend>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className={cn('mt-4 grid gap-3', paymentConfig?.razorpayEnabled ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
               <OptionCard
                 name="payment"
                 value="COD"
@@ -312,10 +412,21 @@ const CheckoutPage: React.FC = () => {
                 title="UPI"
                 description="GPay, PhonePe or Paytm. You pay after the store confirms your order."
               />
+              {paymentConfig?.razorpayEnabled && (
+                <OptionCard
+                  name="payment"
+                  value="ONLINE"
+                  checked={paymentMethod === 'ONLINE'}
+                  onChange={() => setPaymentMethod('ONLINE')}
+                  icon={<CreditCard className="h-5 w-5" />}
+                  title="Pay Online"
+                  description="Card, UPI or Netbanking via Razorpay."
+                />
+              )}
             </div>
             {paymentMethod === 'UPI' && (
               <p className="mt-3 rounded-lg bg-white px-4 py-3 text-[13px] text-store-charcoal-light ring-1 ring-store-line">
-                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">srithirumala@upi</strong>. No payment is taken on this page.
+                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">{paymentConfig?.upiId || 'srithirumala@upi'}</strong>. No payment is taken on this page.
               </p>
             )}
           </fieldset>
@@ -364,8 +475,8 @@ const CheckoutPage: React.FC = () => {
               </div>
             </dl>
 
-            <Button type="submit" size="lg" fullWidth className="mt-6" isLoading={submitOrderMutation.isPending}>
-              {submitOrderMutation.isPending ? 'Placing order…' : `Place order · ${formatPrice(totals.total)}`}
+            <Button type="submit" size="lg" fullWidth className="mt-6" isLoading={submitOrderMutation.isPending || isPayingOnline}>
+              {isPayingOnline ? 'Opening payment…' : submitOrderMutation.isPending ? 'Placing order…' : `Place order · ${formatPrice(totals.total)}`}
             </Button>
             <p className="mt-3 text-center text-[12px] text-store-charcoal-light">
               Orders are confirmed by phone or WhatsApp before pickup or dispatch.

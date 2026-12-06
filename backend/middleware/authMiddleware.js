@@ -1,5 +1,25 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
+const { getJwtSecret } = require('../utils/helpers');
+
+const resolveUserFromToken = async (token) => {
+  const decoded = jwt.verify(token, getJwtSecret());
+
+  if (decoded.role === 'admin') {
+    return {
+      id: decoded.id,
+      role: 'admin',
+      email: decoded.email || process.env.ADMIN_EMAIL || 'admin'
+    };
+  }
+
+  if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(decoded.id)) {
+    return await User.findById(decoded.id).select('-password');
+  }
+
+  return { id: decoded.id, role: decoded.role || 'customer' };
+};
 
 const protect = async (req, res, next) => {
   let token;
@@ -7,24 +27,26 @@ const protect = async (req, res, next) => {
   if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
     try {
       token = req.headers.authorization.split(' ')[1];
-      const decoded = jwt.verify(token, process.env.JWT_SECRET || 'supersecretjwtkey');
-
-      // Attach user from DB or attach mock admin if admin token
-      if (decoded.role === 'admin') {
-        req.user = { id: decoded.id, role: 'admin', email: decoded.email || 'admin@srithirumala.com' };
-      } else {
-        req.user = await User.findById(decoded.id).select('-password');
-      }
-
+      req.user = await resolveUserFromToken(token);
       return next();
     } catch (error) {
       return res.status(401).json({ message: 'Not authorized, token verification failed' });
     }
   }
 
-  if (!token) {
-    return res.status(401).json({ message: 'Not authorized, no token provided' });
+  return res.status(401).json({ message: 'Not authorized, no token provided' });
+};
+
+const optionalAuth = async (req, res, next) => {
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    try {
+      const token = req.headers.authorization.split(' ')[1];
+      req.user = await resolveUserFromToken(token);
+    } catch {
+      // Ignore invalid optional token and proceed as guest
+    }
   }
+  next();
 };
 
 const adminOnly = (req, res, next) => {
@@ -35,4 +57,4 @@ const adminOnly = (req, res, next) => {
   }
 };
 
-module.exports = { protect, adminOnly };
+module.exports = { protect, optionalAuth, adminOnly };

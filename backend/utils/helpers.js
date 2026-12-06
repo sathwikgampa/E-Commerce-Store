@@ -1,10 +1,23 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
+
+const ephemeralSecret = crypto.randomBytes(32).toString('hex');
+
+const getJwtSecret = () => {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.trim()) {
+    return process.env.JWT_SECRET;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET environment variable must be set in production');
+  }
+  return ephemeralSecret;
+};
 
 // Generate JWT token
 const generateToken = (id, role = 'customer') => {
   return jwt.sign(
     { id, role },
-    process.env.JWT_SECRET || 'supersecretjwtkey',
+    getJwtSecret(),
     { expiresIn: '30d' }
   );
 };
@@ -24,6 +37,7 @@ const generateOrderId = () => {
 };
 
 module.exports = {
+  getJwtSecret,
   generateToken,
   formatCurrency,
   generateOrderId

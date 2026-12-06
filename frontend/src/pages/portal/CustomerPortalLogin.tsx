@@ -1,34 +1,45 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, Navigate, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Eye, EyeOff, PackageCheck, LibraryBig, Store } from 'lucide-react';
 import { VenkateshwaraFullEmblem } from '../../components/icons/VenkateshwaraIcons';
 import { Field, Input } from '../../components/ui/Field';
 import { Button } from '../../components/ui/Button';
 import { STORE } from '../../components/landing/landingData';
+import { loginCustomer, isCustomerAuthenticated } from '../../config/userAuth';
 
 const CustomerPortalLogin: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = (location.state as { from?: string } | null)?.from || '/portal';
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [errors, setErrors] = useState<{ id?: string; password?: string }>({});
+  const [errors, setErrors] = useState<{ id?: string; password?: string; form?: string }>({});
 
-  const handleLogin = (e: React.FormEvent) => {
+  if (isCustomerAuthenticated()) return <Navigate to={from} replace />;
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const next: typeof errors = {};
-    if (!emailOrPhone.trim()) next.id = 'Enter your email or mobile number.';
-    if (!password) next.password = 'Enter your password or PIN.';
+    if (!emailOrPhone.trim()) next.id = 'Enter your registered email address.';
+    if (!password) next.password = 'Enter your password.';
     setErrors(next);
     if (Object.keys(next).length) return;
 
     setIsLoading(true);
-    setTimeout(() => {
-      localStorage.setItem('customer_token', 'valid_student_session');
-      toast.success('Welcome to the Sri Thirumala student portal');
-      navigate('/portal');
-    }, 350);
+    try {
+      const profile = await loginCustomer(emailOrPhone, password);
+      toast.success(`Welcome, ${profile.name}`);
+      navigate(from, { replace: true });
+    } catch (err: unknown) {
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'Invalid email or password.';
+      setErrors({ form: msg });
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -65,6 +76,11 @@ const CustomerPortalLogin: React.FC = () => {
           <p className="mt-1.5 text-[14px] text-slate-600">Use the email or mobile number registered with the store.</p>
 
           <form onSubmit={handleLogin} noValidate className="mt-8 space-y-5">
+            {errors.form && (
+              <div role="alert" className="rounded-lg bg-rose-50 px-3.5 py-2.5 text-[13px] text-rose-800 ring-1 ring-rose-200">
+                {errors.form}
+              </div>
+            )}
             <Field label="Email or mobile number" required error={errors.id}>
               {(a) => (
                 <Input {...a} autoComplete="username" value={emailOrPhone} onChange={(e) => setEmailOrPhone(e.target.value)} placeholder="name@college.ac.in" />
