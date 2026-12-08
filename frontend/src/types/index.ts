@@ -55,7 +55,7 @@ export interface Order {
   paymentMethod: 'COD' | 'UPI' | 'ONLINE';
   items: OrderItem[];
   totalAmount: number;
-  status: 'Pending' | 'Confirmed' | 'Delivered';
+  status: 'Pending' | 'Confirmed' | 'Delivered' | 'Cancelled';
   pickupVerificationCode?: string;
   isPaid?: boolean;
   createdAt?: string;
@@ -95,6 +95,31 @@ export interface PaymentTransaction {
   gatewayPaymentId?: string;
   status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUNDED';
   createdAt: string;
+}
+
+export interface AdminUserRecord {
+  _id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  role: string;
+  authProvider?: 'local' | 'google';
+  ageConsentAcceptedAt?: string | null;
+  termsAcceptedAt?: string | null;
+  marketingOptIn?: boolean;
+  emailOptOut?: boolean;
+  isActive?: boolean;
+  createdAt?: string;
+}
+
+export interface DataDeletionRequestItem {
+  _id: string;
+  reference: string;
+  email: string;
+  status: 'pending' | 'completed' | 'dismissed';
+  completedAt?: string | null;
+  processedBy?: string;
+  createdAt?: string;
 }
 
 export interface Review {

@@ -72,6 +72,16 @@ const UserSchema = new mongoose.Schema(
     emailOptOut: {
       type: Boolean,
       default: false
+    },
+    resetPasswordTokenHash: {
+      type: String,
+      default: null,
+      select: false
+    },
+    resetPasswordExpiresAt: {
+      type: Date,
+      default: null,
+      select: false
     }
   },
   {

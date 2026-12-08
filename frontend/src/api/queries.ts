@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
-import { Product, Order, ProductReview, PaymentTransaction } from '../types';
+import { Product, Order, ProductReview, PaymentTransaction, AdminUserRecord, DataDeletionRequestItem } from '../types';
 import { API_URL, API_ORIGIN } from '../config/api';
 import { getAdminAuthHeaders, getCustomerAuthHeaders, getAnyAuthHeaders, isCustomerAuthenticated } from '../config/userAuth';
 
@@ -448,6 +448,76 @@ export const useUpdateOrderStatus = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+  });
+};
+
+export const useCancelOrder = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (orderId: string) => {
+      const response = await axios.patch<Order>(
+        `${API_URL}/orders/${orderId}/cancel`,
+        {},
+        { headers: getAnyAuthHeaders() }
+      );
+      return response.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    },
+  });
+};
+
+export const useAdminUsers = () => {
+  return useQuery<AdminUserRecord[]>({
+    queryKey: ['admin', 'users'],
+    queryFn: async () => {
+      const headers = getAdminAuthHeaders();
+      if (!headers.Authorization) return [];
+      try {
+        const res = await axios.get<AdminUserRecord[]>(`${API_URL}/auth/users`, { headers });
+        return res.data;
+      } catch {
+        return [];
+      }
+    },
+  });
+};
+
+export const useDataDeletionRequests = () => {
+  return useQuery<DataDeletionRequestItem[]>({
+    queryKey: ['admin', 'deletion-requests'],
+    queryFn: async () => {
+      const headers = getAdminAuthHeaders();
+      if (!headers.Authorization) return [];
+      try {
+        const res = await axios.get<DataDeletionRequestItem[]>(`${API_URL}/auth/data-deletion`, { headers });
+        return res.data;
+      } catch {
+        return [];
+      }
+    },
+  });
+};
+
+export const useProcessDeletionRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: 'completed' | 'dismissed' }) => {
+      const res = await axios.patch<DataDeletionRequestItem>(
+        `${API_URL}/auth/data-deletion/${id}`,
+        { status },
+        { headers: getAdminAuthHeaders() }
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin', 'deletion-requests'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
     },
   });
 };

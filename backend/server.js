@@ -76,15 +76,21 @@ app.use('/api/transactions', transactionRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/payments', paymentRoutes);
 
-// Product Image Upload endpoint
-app.post('/api/upload', protect, adminOnly, upload.single('image'), (req, res) => {
+// Product Image Upload endpoint (Cloudinary in production when configured, local disk fallback in dev)
+app.post('/api/upload', protect, adminOnly, upload.single('image'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ message: 'No file uploaded' });
   }
-  res.json({
-    message: 'Image uploaded successfully',
-    imageUrl: `/uploads/${req.file.filename}`
-  });
+  try {
+    const result = await upload.persistProductImage(req.file);
+    res.json({
+      message: 'Image uploaded successfully',
+      imageUrl: result.imageUrl,
+      storage: result.storage
+    });
+  } catch (err) {
+    res.status(502).json({ message: err.message || 'Image upload failed' });
+  }
 });
 
 // Error handling middleware

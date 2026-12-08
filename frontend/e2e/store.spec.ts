@@ -396,3 +396,51 @@ test.describe('7. Legal Policies, Cookie Consent & Data Deletion', () => {
     await expect(page.getByText(/Sign in to sync your orders/i)).toBeVisible();
   });
 });
+
+test.describe('8. Password Reset UI, Self-Serve Order Cancel & Admin Users Tab', () => {
+  test('supports forgot-password request, pending order cancellation, and admin users & privacy tab', async ({ page }) => {
+    // 1. Forgot password request form
+    await page.goto('/login');
+    await page.getByRole('button', { name: /forgot password\?/i }).click();
+    await expect(page.getByRole('heading', { name: /reset your password/i })).toBeVisible();
+    await page.getByLabel(/email address/i).fill('student@example.com');
+    await page.getByRole('button', { name: /send reset link/i }).click();
+    await expect(page.getByRole('status')).toContainText(/if an account exists/i);
+    await page.getByRole('button', { name: /back to sign in/i }).click();
+
+    // 2. Customer creates an order and cancels it from /account
+    await registerOnLoginPage(page, 'QA Cancel Buyer');
+    await expect(page).toHaveURL(/\/account/);
+    await page.goto('/book/nb-2');
+    await page.getByRole('button', { name: /add to cart/i }).click();
+    await page.goto('/checkout');
+    await page.getByLabel(/mobile number/i).fill('9876543210');
+    await page.getByText('Cash', { exact: true }).click();
+    await page.getByLabel(/i agree to the/i).check();
+    await Promise.all([
+      page.waitForResponse((r) => r.url().includes('/api/orders') && r.request().method() === 'POST'),
+      page.getByRole('button', { name: /place order/i }).click(),
+    ]);
+
+    await page.goto('/account');
+    await page.getByRole('button', { name: /cancel order/i }).first().click();
+    await page.getByRole('button', { name: /confirm cancellation/i }).click();
+    await expect(page.getByText('Cancelled').first()).toBeVisible();
+
+    // 3. Submit data deletion request & verify Admin Users & Privacy tab displays it
+    await page.goto('/privacy');
+    await page.getByLabel(/registered email address/i).fill('qa-deletion@example.com');
+    await page.getByRole('button', { name: /request data deletion/i }).click();
+    await expect(page.getByText(/deletion request #DEL-/i).first()).toBeVisible();
+
+    await page.goto('/admin/login');
+    await page.getByLabel(/administrator id or email/i).fill(ADMIN_EMAIL);
+    await page.getByLabel(/^password$/i).fill(ADMIN_PASSWORD);
+    await page.getByRole('button', { name: /sign in/i }).click();
+    await expect(page).toHaveURL(/\/admin/);
+    await page.getByRole('tab', { name: /users & privacy/i }).click();
+    await expect(page.getByText('qa-deletion@example.com')).toBeVisible();
+    await page.getByRole('button', { name: /complete & redact pii/i }).first().click();
+    await expect(page.getByText('completed').first()).toBeVisible();
+  });
+});

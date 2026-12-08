@@ -20,10 +20,17 @@ const verifyUnsubscribeToken = (token) => {
   return Buffer.from(payload, 'base64url').toString('utf8');
 };
 
+const getClientOrigin = () => {
+  const configured =
+    process.env.CLIENT_URL ||
+    (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',')[0] ||
+    'http://localhost:5173';
+  return String(configured).trim().replace(/\/+$/, '');
+};
+
 const buildUnsubscribeUrl = (email) => {
-  const origin = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',')[0].trim();
   const token = createUnsubscribeToken(email);
-  return `${origin.replace(/\/+$/, '')}/unsubscribe?token=${encodeURIComponent(token)}`;
+  return `${getClientOrigin()}/unsubscribe?token=${encodeURIComponent(token)}`;
 };
 
 const getTransporter = () => {
@@ -132,9 +139,40 @@ const sendLowStockNotification = async ({ products }) => {
   return { success: true, count: products.length };
 };
 
+const sendPasswordResetEmail = async ({ to, name, resetToken }) => {
+  const resetUrl = `${getClientOrigin()}/login?mode=reset&token=${encodeURIComponent(resetToken)}`;
+  console.log(`[EmailService] Password reset requested for: ${to}`);
+  const transporter = getTransporter();
+
+  if (transporter && to) {
+    try {
+      await transporter.sendMail({
+        from: process.env.SMTP_FROM || `"Sri Thirumala Store" <${process.env.SMTP_USER}>`,
+        to,
+        subject: 'Reset your password — Sri Thirumala Store',
+        html: `
+          <h2>Password Reset Request</h2>
+          <p>Hi ${name || 'Customer'},</p>
+          <p>We received a request to reset your Sri Thirumala Store password. This link expires in 30 minutes:</p>
+          <p><a href="${resetUrl}">Reset Password</a></p>
+          <p>If you did not request this, you can safely ignore this email.</p>
+        `
+      });
+      return { success: true, sent: true };
+    } catch (err) {
+      console.error('[EmailService] Error sending password reset email:', err.message);
+      return { success: false, error: err.message };
+    }
+  }
+
+  console.log(`[EmailService] Password reset link (dev/no-SMTP): ${resetUrl}`);
+  return { success: true, sent: false };
+};
+
 module.exports = {
   sendOrderConfirmationEmail,
   sendLowStockNotification,
+  sendPasswordResetEmail,
   createUnsubscribeToken,
   verifyUnsubscribeToken,
   buildUnsubscribeUrl

@@ -15,10 +15,12 @@ import {
   PackagePlus,
   Pencil,
   Receipt,
+  ShieldAlert,
   Store,
   Trash2,
   Truck,
   Upload,
+  Users,
 } from 'lucide-react';
 import {
   useProducts,
@@ -30,6 +32,9 @@ import {
   useUpdateOrderStatus,
   useTransactions,
   useUpdateTransactionStatus,
+  useAdminUsers,
+  useDataDeletionRequests,
+  useProcessDeletionRequest,
 } from '../../api/queries';
 import { Product, Order, PaymentTransaction } from '../../types';
 import { useInventoryStore } from '../../store/inventoryStore';
@@ -44,7 +49,7 @@ import { ProductCover } from '../../components/ProductCard';
 import { formatPrice } from '../../components/landing/landingData';
 import { cn } from '../../lib/utils';
 
-type TabType = 'pickups' | 'orders' | 'products' | 'transactions';
+type TabType = 'pickups' | 'orders' | 'products' | 'transactions' | 'users';
 type Status = Order['status'];
 type OrderFilter = 'ALL' | Status;
 type TxnFilter = 'ALL' | PaymentTransaction['status'];
@@ -60,10 +65,11 @@ const CATEGORY_OPTIONS = [
   'College Bags',
 ];
 
-const STATUS_BADGE: Record<Status, { label: string; variant: 'warning' | 'info' | 'success' }> = {
+const STATUS_BADGE: Record<Status, { label: string; variant: 'warning' | 'info' | 'success' | 'danger' }> = {
   Pending: { label: 'Pending', variant: 'warning' },
   Confirmed: { label: 'Confirmed', variant: 'info' },
   Delivered: { label: 'Delivered / collected', variant: 'success' },
+  Cancelled: { label: 'Cancelled', variant: 'danger' },
 };
 
 const TXN_BADGE: Record<PaymentTransaction['status'], { label: string; variant: 'warning' | 'success' | 'danger' | 'neutral' }> = {
@@ -126,6 +132,7 @@ const AdminDashboard: React.FC = () => {
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<OrderFilter>('ALL');
   const [txnFilter, setTxnFilter] = useState<TxnFilter>('ALL');
+  const [userSearch, setUserSearch] = useState('');
 
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
   const [pickupOrder, setPickupOrder] = useState<Order | null>(null);
@@ -142,12 +149,15 @@ const AdminDashboard: React.FC = () => {
   const { data: initialProducts = [], isLoading: productsLoading } = useProducts();
   const { data: orders = [], isLoading: ordersLoading } = useOrders('admin');
   const { data: transactions = [], isLoading: txnsLoading } = useTransactions();
+  const { data: adminUsers = [], isLoading: usersLoading } = useAdminUsers();
+  const { data: deletionRequests = [] } = useDataDeletionRequests();
   const createProductMutation = useCreateProduct();
   const updateProductMutation = useUpdateProduct();
   const deleteProductMutation = useDeleteProduct();
   const uploadImageMutation = useUploadProductImage();
   const updateOrderStatusMutation = useUpdateOrderStatus();
   const updateTxnStatusMutation = useUpdateTransactionStatus();
+  const processDeletionMutation = useProcessDeletionRequest();
   const stockMap = useInventoryStore((s) => s.stockMap);
 
   const [customProducts, setCustomProducts] = useState<Product[]>([]);
@@ -194,6 +204,17 @@ const AdminDashboard: React.FC = () => {
     () => transactions.filter((t) => txnFilter === 'ALL' || t.status === txnFilter),
     [transactions, txnFilter]
   );
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return adminUsers;
+    return adminUsers.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.phone ?? '').includes(userSearch)
+    );
+  }, [adminUsers, userSearch]);
 
   const updateOrderStatus = async (orderId: string, newStatus: Status) => {
     try {
@@ -342,6 +363,7 @@ const AdminDashboard: React.FC = () => {
     { id: 'orders', label: 'All orders', count: orders.length },
     { id: 'products', label: 'Products', count: allProducts.length },
     { id: 'transactions', label: 'Transactions', count: transactions.length },
+    { id: 'users', label: 'Users & privacy', count: adminUsers.length },
   ];
 
   const isSavingProduct = createProductMutation.isPending || updateProductMutation.isPending;
@@ -406,13 +428,22 @@ const AdminDashboard: React.FC = () => {
         <section className="overflow-hidden rounded-xl border border-admin-line bg-white">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-admin-line px-4 sm:px-5">
             <div role="tablist" aria-label="Dashboard sections" className="-mb-px flex gap-5 overflow-x-auto hide-scrollbar">
-              {tabs.map((t) => (
+              {tabs.map((t, idx) => (
                 <button
                   key={t.id}
                   type="button"
                   role="tab"
                   aria-selected={activeTab === t.id}
                   onClick={() => setActiveTab(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight') {
+                      e.preventDefault();
+                      setActiveTab(tabs[(idx + 1) % tabs.length].id);
+                    } else if (e.key === 'ArrowLeft') {
+                      e.preventDefault();
+                      setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+                    }
+                  }}
                   className={cn(
                     'flex h-12 shrink-0 items-center gap-2 border-b-2 text-[14px] font-medium transition-colors',
                     activeTab === t.id ? 'border-navy text-navy' : 'border-transparent text-slate-500 hover:text-slate-900'
@@ -428,7 +459,7 @@ const AdminDashboard: React.FC = () => {
               {activeTab === 'orders' && (
                 <>
                   <div role="group" aria-label="Filter order status" className="flex max-w-full overflow-x-auto rounded-md border border-admin-line p-0.5 text-[12px]">
-                    {(['ALL', 'Pending', 'Confirmed', 'Delivered'] as const).map((s) => (
+                    {(['ALL', 'Pending', 'Confirmed', 'Delivered', 'Cancelled'] as const).map((s) => (
                       <button
                         key={s}
                         type="button"
@@ -493,6 +524,10 @@ const AdminDashboard: React.FC = () => {
                     </button>
                   ))}
                 </div>
+              )}
+
+              {activeTab === 'users' && (
+                <SearchInput size="sm" value={userSearch} onChange={(e) => setUserSearch(e.target.value)} onClear={() => setUserSearch('')} placeholder="Name, email or phone" aria-label="Search registered users" wrapperClassName="w-full sm:w-56" />
               )}
             </div>
           </div>
@@ -596,12 +631,13 @@ const AdminDashboard: React.FC = () => {
                             <option value="Pending">Pending</option>
                             <option value="Confirmed">Confirmed</option>
                             <option value="Delivered">Delivered / collected</option>
+                            <option value="Cancelled">Cancelled</option>
                           </select>
                         </td>
                         <td className={`${table.td} text-right`}>
                           <div className="inline-flex items-center gap-1">
                             <Button size="sm" variant="ghost" onClick={() => setDetailOrder(o)}>Details</Button>
-                            {o.status !== 'Delivered' && (
+                            {o.status !== 'Delivered' && o.status !== 'Cancelled' && (
                               <Button size="sm" variant="admin-secondary" onClick={() => openPickup(o)}>Verify</Button>
                             )}
                           </div>
@@ -779,6 +815,133 @@ const AdminDashboard: React.FC = () => {
                 </table>
               </div>
             )
+          )}
+
+          {/* Users & Privacy / Data Deletion Requests */}
+          {activeTab === 'users' && (
+            <div className="space-y-6 p-4 sm:p-5">
+              {deletionRequests.length > 0 && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4">
+                  <div className="flex items-center gap-2 text-[14px] font-semibold text-amber-950">
+                    <ShieldAlert className="h-4 w-4 text-amber-700" aria-hidden="true" />
+                    Privacy &amp; Data Deletion Requests ({deletionRequests.filter((r) => r.status === 'pending').length} pending)
+                  </div>
+                  <ul className="mt-3 divide-y divide-amber-200/70">
+                    {deletionRequests.map((reqItem) => (
+                      <li key={reqItem._id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[13px]">
+                        <div>
+                          <MonoTag>{reqItem.reference}</MonoTag>{' '}
+                          <span className="font-medium text-slate-900">{reqItem.email}</span>
+                          {reqItem.createdAt && (
+                            <span className="ml-2 text-slate-500">
+                              {new Date(reqItem.createdAt).toLocaleDateString('en-IN')}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge
+                            variant={
+                              reqItem.status === 'completed'
+                                ? 'success'
+                                : reqItem.status === 'dismissed'
+                                  ? 'neutral'
+                                  : 'warning'
+                            }
+                          >
+                            {reqItem.status}
+                          </Badge>
+                          {reqItem.status === 'pending' && (
+                            <>
+                              <Button
+                                size="sm"
+                                variant="admin-secondary"
+                                isLoading={processDeletionMutation.isPending}
+                                onClick={async () => {
+                                  await processDeletionMutation.mutateAsync({ id: reqItem._id, status: 'completed' });
+                                  toast.success(`Anonymized & completed ${reqItem.reference}`);
+                                }}
+                              >
+                                Complete &amp; redact PII
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                isLoading={processDeletionMutation.isPending}
+                                onClick={async () => {
+                                  await processDeletionMutation.mutateAsync({ id: reqItem._id, status: 'dismissed' });
+                                  toast(`Dismissed ${reqItem.reference}`);
+                                }}
+                              >
+                                Dismiss
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {usersLoading ? (
+                <p className="py-4 text-[14px] text-slate-500" role="status">Loading registered customers…</p>
+              ) : filteredUsers.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Users />}
+                  title={adminUsers.length ? 'No matching users' : 'No registered users yet'}
+                  description="Customer accounts registered with email or Google Sign-In appear here when MongoDB Atlas is connected."
+                />
+              ) : (
+                <div className={table.wrap}>
+                  <table className={`${table.table} min-w-[760px]`}>
+                    <thead className={table.thead}>
+                      <tr>
+                        <th scope="col" className={table.th}>Customer</th>
+                        <th scope="col" className={table.th}>Sign-in method</th>
+                        <th scope="col" className={table.th}>Consents</th>
+                        <th scope="col" className={table.th}>Email preference</th>
+                        <th scope="col" className={table.th}>Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody className={table.tbody}>
+                      {filteredUsers.map((u) => (
+                        <tr key={u._id} className={table.tr}>
+                          <td className={table.td}>
+                            <span className="block font-medium text-slate-900">{u.name}</span>
+                            <span className="text-[12px] text-slate-500">{u.email}{u.phone ? ` · ${u.phone}` : ''}</span>
+                          </td>
+                          <td className={table.td}>
+                            <Badge variant={u.authProvider === 'google' ? 'info' : 'neutral'}>
+                              {u.authProvider === 'google' ? 'Google' : 'Email'}
+                            </Badge>
+                          </td>
+                          <td className={table.td}>
+                            <span className="text-[12px] text-slate-700">
+                              {u.ageConsentAcceptedAt && u.termsAcceptedAt ? 'Age & Terms verified' : 'Recorded'}
+                            </span>
+                          </td>
+                          <td className={table.td}>
+                            {u.emailOptOut ? (
+                              <Badge variant="warning">Unsubscribed</Badge>
+                            ) : u.marketingOptIn ? (
+                              <Badge variant="success">Restock opt-in</Badge>
+                            ) : (
+                              <Badge variant="neutral">Transactional only</Badge>
+                            )}
+                          </td>
+                          <td className={table.td}>
+                            <span className="text-[12px] text-slate-500">
+                              {u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : '—'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           )}
         </section>
 

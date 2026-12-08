@@ -419,9 +419,100 @@ const updateOrderStatus = async (req, res) => {
   }
 };
 
+// @desc    Cancel a Pending order (customer owner or admin) and restore stock
+// @route   PATCH /api/orders/:id/cancel
+// @access  Private (owner or admin)
+const cancelOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const isAdmin = req.user?.role === 'admin';
+    const currentUserId = String(req.user?._id || req.user?.id || '');
+
+    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(id)) {
+      const order = await Order.findById(id);
+      if (order) {
+        if (!isAdmin && String(order.user || '') !== currentUserId) {
+          return res.status(403).json({ message: 'Not authorized to cancel this order' });
+        }
+        if (order.status !== 'Pending') {
+          return res.status(400).json({ message: `Only Pending orders can be cancelled (current status: ${order.status})` });
+        }
+
+        for (const item of order.items || []) {
+          const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+          const productDoc = item.product
+            ? await Product.findById(item.product)
+            : await Product.findOne({ title: item.title });
+          if (productDoc) {
+            const prev = Number(productDoc.stockQuantity || 0);
+            productDoc.stockQuantity = prev + qty;
+            productDoc.inStock = productDoc.stockQuantity > 0;
+            await productDoc.save();
+
+            await InventoryTransaction.create({
+              userId: order.user || null,
+              product: productDoc._id,
+              productIdString: productDoc.slug || String(productDoc._id),
+              productTitle: productDoc.title,
+              type: 'INCOMING',
+              quantity: qty,
+              previousStock: prev,
+              newStock: productDoc.stockQuantity,
+              unitCost: item.price || productDoc.price || 0,
+              totalValue: (item.price || productDoc.price || 0) * qty,
+              reason: `Order Cancelled #${order.orderId || order._id}`,
+              performedBy: req.user?.name || 'Customer Cancel'
+            });
+          }
+        }
+
+        order.status = 'Cancelled';
+        if (order.transactionId) {
+          await Transaction.findByIdAndUpdate(order.transactionId, {
+            status: order.isPaid ? 'REFUNDED' : 'FAILED'
+          });
+        }
+        const saved = await order.save();
+        return res.json(saved);
+      }
+    }
+
+    const index = inMemoryOrders.findIndex((o) => o._id === id || o.orderId === id);
+    if (index !== -1) {
+      const target = inMemoryOrders[index];
+      if (!isAdmin && String(target.user || '') !== currentUserId) {
+        return res.status(403).json({ message: 'Not authorized to cancel this order' });
+      }
+      if (target.status !== 'Pending') {
+        return res.status(400).json({ message: `Only Pending orders can be cancelled (current status: ${target.status})` });
+      }
+
+      for (const item of target.items || []) {
+        const itemRef = item.product || item.productId;
+        const matched = inMemoryProducts.find(
+          (p) => (itemRef && (p._id === String(itemRef) || p.slug === String(itemRef))) || (item.title && p.title === item.title)
+        );
+        if (matched) {
+          const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+          matched.stockQuantity = (matched.stockQuantity ?? 0) + qty;
+          matched.inStock = matched.stockQuantity > 0;
+        }
+      }
+
+      target.status = 'Cancelled';
+      return res.json(target);
+    }
+
+    return res.status(404).json({ message: 'Order not found' });
+  } catch (error) {
+    return res.status(400).json({ message: error.message });
+  }
+};
+
 module.exports = {
   createOrder,
   getOrders,
   getOrderById,
-  updateOrderStatus
+  updateOrderStatus,
+  cancelOrder
 };

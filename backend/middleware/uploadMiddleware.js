@@ -1,23 +1,13 @@
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 
-// Ensure upload directory exists
+// Ensure local upload directory exists for development / local-disk fallback
 const uploadDir = path.join(__dirname, '../uploads');
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
-
-const storage = multer.diskStorage({
-  destination(req, file, cb) {
-    cb(null, uploadDir);
-  },
-  filename(req, file, cb) {
-    const ext = path.extname(file.originalname).toLowerCase();
-    const sanitizedName = file.fieldname + '-' + Date.now() + ext;
-    cb(null, sanitizedName);
-  }
-});
 
 function checkFileType(file, cb) {
   const filetypes = /jpg|jpeg|png|webp/;
@@ -26,17 +16,70 @@ function checkFileType(file, cb) {
 
   if (extname && mimetype) {
     return cb(null, true);
-  } else {
-    cb(new Error('Images only! Allowed formats: JPG, JPEG, PNG, WEBP'));
   }
+  return cb(new Error('Images only! Allowed formats: JPG, JPEG, PNG, WEBP'));
 }
 
 const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
   fileFilter(req, file, cb) {
     checkFileType(file, cb);
   }
 });
 
+const isCloudinaryConfigured = () =>
+  Boolean(
+    process.env.CLOUDINARY_CLOUD_NAME &&
+      process.env.CLOUDINARY_API_KEY &&
+      process.env.CLOUDINARY_API_SECRET
+  );
+
+/**
+ * Persist an uploaded Multer memory file to Cloudinary when configured,
+ * falling back cleanly to local disk uploads/ in development.
+ */
+const persistProductImage = async (file) => {
+  if (!file || !file.buffer) {
+    throw new Error('No file buffer available');
+  }
+
+  if (isCloudinaryConfigured()) {
+    const cloudName = process.env.CLOUDINARY_CLOUD_NAME.trim();
+    const apiKey = process.env.CLOUDINARY_API_KEY.trim();
+    const apiSecret = process.env.CLOUDINARY_API_SECRET.trim();
+    const timestamp = Math.floor(Date.now() / 1000);
+    const folder = 'srithirumala/products';
+    const signaturePayload = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+    const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
+
+    const formData = new FormData();
+    formData.append('file', new Blob([file.buffer], { type: file.mimetype }), file.originalname);
+    formData.append('api_key', apiKey);
+    formData.append('timestamp', String(timestamp));
+    formData.append('folder', folder);
+    formData.append('signature', signature);
+
+    const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+      method: 'POST',
+      body: formData
+    });
+
+    const data = await response.json();
+    if (!response.ok || !data?.secure_url) {
+      throw new Error(data?.error?.message || 'Cloudinary upload failed');
+    }
+
+    return { imageUrl: data.secure_url, storage: 'cloudinary' };
+  }
+
+  const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+  const filename = `${file.fieldname || 'image'}-${Date.now()}${ext}`;
+  const targetPath = path.join(uploadDir, filename);
+  await fs.promises.writeFile(targetPath, file.buffer);
+  return { imageUrl: `/uploads/${filename}`, storage: 'local' };
+};
+
 module.exports = upload;
+module.exports.persistProductImage = persistProductImage;
+module.exports.isCloudinaryConfigured = isCloudinaryConfigured;

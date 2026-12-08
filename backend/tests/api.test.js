@@ -10,10 +10,15 @@ const {
   getAuthConfig,
   unsubscribeEmail,
   deleteMyAccount,
-  requestDataDeletion
+  forgotPassword,
+  resetPassword,
+  requestDataDeletion,
+  getAdminUsers,
+  getDataDeletionRequests,
+  processDataDeletionRequest
 } = require('../controllers/authController');
 const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
-const { createOrder, getOrders, updateOrderStatus } = require('../controllers/orderController');
+const { createOrder, getOrders, updateOrderStatus, cancelOrder } = require('../controllers/orderController');
 const { getTransactions } = require('../controllers/transactionController');
 const { createProductReview, getProductReviews, markReviewHelpful } = require('../controllers/reviewController');
 const { getPaymentConfig, verifyRazorpayPayment } = require('../controllers/paymentController');
@@ -420,5 +425,82 @@ describe('Payments & Email Service', () => {
     await deleteMyAccount({ user: { id: 'user-123', role: 'customer' } }, custAcct);
     assert.equal(custAcct.statusCode, 200);
     assert.equal(custAcct.body.success, true);
+
+    // Admin data deletion queue list & status completion
+    const delListRes = mockRes();
+    await getDataDeletionRequests({}, delListRes);
+    assert.equal(delListRes.statusCode, 200);
+    assert.ok(delListRes.body.some((r) => r.reference === goodDel.body.reference));
+
+    const processRes = mockRes();
+    await processDataDeletionRequest(
+      { params: { id: goodDel.body.reference }, body: { status: 'completed' }, user: { email: 'admin@srithirumala.com' } },
+      processRes
+    );
+    assert.equal(processRes.statusCode, 200);
+    assert.equal(processRes.body.status, 'completed');
+
+    // Admin users list fallback & password reset validation
+    const usersRes = mockRes();
+    await getAdminUsers({}, usersRes);
+    assert.equal(usersRes.statusCode, 200);
+    assert.ok(Array.isArray(usersRes.body));
+
+    const badForgot = mockRes();
+    await forgotPassword({ body: { email: 'bad' } }, badForgot);
+    assert.equal(badForgot.statusCode, 400);
+
+    const goodForgot = mockRes();
+    await forgotPassword({ body: { email: 'student@example.com' } }, goodForgot);
+    assert.equal(goodForgot.statusCode, 200);
+
+    const shortReset = mockRes();
+    await resetPassword({ body: { token: 'abc', password: '123' } }, shortReset);
+    assert.equal(shortReset.statusCode, 400);
+  });
+
+  it('cancels a Pending order for owner and restores product stock', async () => {
+    const orderRes = mockRes();
+    await createOrder(
+      {
+        user: { _id: 'cust-cancel-1', name: 'Sita', email: 'sita@example.com', role: 'customer' },
+        body: {
+          name: 'Sita',
+          phone: '9876543210',
+          deliveryType: 'pickup',
+          paymentMethod: 'COD',
+          items: [{ product: 'nb-2', title: 'Sri Thirumala Hard Bound Practical Register - 120 Pages', price: 85, quantity: 2 }],
+          totalAmount: 170
+        }
+      },
+      orderRes
+    );
+    assert.equal(orderRes.statusCode, 201);
+    const createdId = orderRes.body._id;
+
+    // Cross-user cancel blocked
+    const forbiddenRes = mockRes();
+    await cancelOrder(
+      { params: { id: createdId }, user: { _id: 'other-user', role: 'customer' } },
+      forbiddenRes
+    );
+    assert.equal(forbiddenRes.statusCode, 403);
+
+    // Owner cancels Pending order
+    const cancelRes = mockRes();
+    await cancelOrder(
+      { params: { id: createdId }, user: { _id: 'cust-cancel-1', name: 'Sita', role: 'customer' } },
+      cancelRes
+    );
+    assert.equal(cancelRes.statusCode, 200);
+    assert.equal(cancelRes.body.status, 'Cancelled');
+
+    // Second cancel on Cancelled order rejected
+    const repeatRes = mockRes();
+    await cancelOrder(
+      { params: { id: createdId }, user: { _id: 'cust-cancel-1', role: 'customer' } },
+      repeatRes
+    );
+    assert.equal(repeatRes.statusCode, 400);
   });
 });

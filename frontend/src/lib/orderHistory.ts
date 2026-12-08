@@ -24,3 +24,12 @@ export const saveOrder = (order: SavedOrder) => {
   const existing = getSavedOrders().filter((o) => o._id !== order._id);
   localStorage.setItem(KEY, JSON.stringify([order, ...existing].slice(0, 50)));
 };
+
+export const updateSavedOrderStatus = (orderId: string, status: Order['status']) => {
+  const updated = getSavedOrders().map((o) => (o._id === orderId ? { ...o, status } : o));
+  localStorage.setItem(KEY, JSON.stringify(updated));
+};
+
+export const clearSavedOrders = () => {
+  localStorage.removeItem(KEY);
+};

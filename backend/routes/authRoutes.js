@@ -9,9 +9,14 @@ const {
   getUserProfile,
   unsubscribeEmail,
   deleteMyAccount,
-  requestDataDeletion
+  forgotPassword,
+  resetPassword,
+  requestDataDeletion,
+  getAdminUsers,
+  getDataDeletionRequests,
+  processDataDeletionRequest
 } = require('../controllers/authController');
-const { protect, authRateLimit } = require('../middleware/authMiddleware');
+const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
 
 const loginLimiter = authRateLimit();
 
@@ -20,9 +25,15 @@ router.post('/register', loginLimiter, registerUser);
 router.post('/login', loginLimiter, loginUser);
 router.post('/google', loginLimiter, googleLogin);
 router.post('/admin-login', loginLimiter, adminLogin);
+router.post('/forgot-password', loginLimiter, forgotPassword);
+router.post('/reset-password', loginLimiter, resetPassword);
 router.get('/profile', protect, getUserProfile);
+router.get('/users', protect, adminOnly, getAdminUsers);
 router.route('/unsubscribe').get(unsubscribeEmail).post(unsubscribeEmail);
 router.delete('/account', protect, deleteMyAccount);
-router.post('/data-deletion', loginLimiter, requestDataDeletion);
+router.route('/data-deletion')
+  .get(protect, adminOnly, getDataDeletionRequests)
+  .post(loginLimiter, requestDataDeletion);
+router.patch('/data-deletion/:id', protect, adminOnly, processDataDeletionRequest);
 
 module.exports = router;

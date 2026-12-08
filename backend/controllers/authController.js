@@ -1,9 +1,53 @@
+const crypto = require('crypto');
 const User = require('../models/User');
 const Order = require('../models/Order');
 const Transaction = require('../models/Transaction');
+const DataDeletionRequest = require('../models/DataDeletionRequest');
 const { generateToken } = require('../utils/helpers');
-const { verifyUnsubscribeToken } = require('../utils/emailService');
+const { verifyUnsubscribeToken, sendPasswordResetEmail } = require('../utils/emailService');
 const mongoose = require('mongoose');
+
+const inMemoryDeletionRequests = [];
+
+const hashResetToken = (rawToken) =>
+  crypto.createHash('sha256').update(String(rawToken)).digest('hex');
+
+/**
+ * Redact personal identifiers from a user's historical orders & transactions
+ * before deleting their non-admin User document.
+ */
+const anonymizeCustomerRecords = async (userId) => {
+  if (!userId || mongoose.connection.readyState !== 1 || !mongoose.Types.ObjectId.isValid(userId)) {
+    return;
+  }
+  await Order.updateMany(
+    { user: userId },
+    {
+      $set: {
+        user: null,
+        name: 'Deleted Customer',
+        phone: 'Redacted',
+        address: 'Redacted on user deletion request',
+        orderNotes: '',
+        'userSnapshot.name': 'Deleted Customer',
+        'userSnapshot.phone': '',
+        'userSnapshot.email': ''
+      }
+    }
+  );
+  await Transaction.updateMany(
+    { userId },
+    {
+      $set: {
+        userId: null,
+        'userSnapshot.name': 'Deleted Customer',
+        'userSnapshot.phone': '',
+        'userSnapshot.email': ''
+      }
+    }
+  );
+  await User.findByIdAndDelete(userId);
+};
 
 // @desc    Register a new customer account
 // @route   POST /api/auth/register
@@ -319,39 +363,91 @@ const deleteMyAccount = async (req, res) => {
       return res.status(403).json({ message: 'Administrator accounts cannot be self-deleted from the storefront.' });
     }
 
-    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(currentUserId)) {
-      await Order.updateMany(
-        { user: currentUserId },
-        {
-          $set: {
-            user: null,
-            name: 'Deleted Customer',
-            phone: 'Redacted',
-            address: 'Redacted on user deletion request',
-            orderNotes: '',
-            'userSnapshot.name': 'Deleted Customer',
-            'userSnapshot.phone': '',
-            'userSnapshot.email': ''
-          }
-        }
-      );
-      await Transaction.updateMany(
-        { userId: currentUserId },
-        {
-          $set: {
-            userId: null,
-            'userSnapshot.name': 'Deleted Customer',
-            'userSnapshot.phone': '',
-            'userSnapshot.email': ''
-          }
-        }
-      );
-      await User.findByIdAndDelete(currentUserId);
-    }
+    await anonymizeCustomerRecords(currentUserId);
 
     return res.json({
       success: true,
       message: 'Your account and personal contact details have been deleted.'
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Request a password reset email link
+// @route   POST /api/auth/forgot-password
+// @access  Public
+const forgotPassword = async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({ message: 'Please provide a valid email address' });
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      const user = await User.findOne({ email, role: { $ne: 'admin' } });
+      if (user) {
+        const rawToken = crypto.randomBytes(24).toString('hex');
+        user.resetPasswordTokenHash = hashResetToken(rawToken);
+        user.resetPasswordExpiresAt = new Date(Date.now() + 30 * 60 * 1000);
+        await user.save({ validateBeforeSave: false });
+        await sendPasswordResetEmail({
+          to: user.email,
+          name: user.name,
+          resetToken: rawToken
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      message: 'If an account exists with that email, a password reset link has been sent.'
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Reset customer password using valid token
+// @route   POST /api/auth/reset-password
+// @access  Public
+const resetPassword = async (req, res) => {
+  try {
+    const token = String(req.body?.token || '').trim();
+    const password = String(req.body?.password || '');
+
+    if (!token) {
+      return res.status(400).json({ message: 'Reset token is required' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters long' });
+    }
+
+    if (mongoose.connection.readyState !== 1) {
+      return res.status(503).json({ message: 'Password reset requires database connectivity' });
+    }
+
+    const user = await User.findOne({
+      resetPasswordTokenHash: hashResetToken(token),
+      resetPasswordExpiresAt: { $gt: new Date() },
+      role: { $ne: 'admin' }
+    }).select('+resetPasswordTokenHash +resetPasswordExpiresAt');
+
+    if (!user) {
+      return res.status(400).json({ message: 'Reset link is invalid or has expired' });
+    }
+
+    user.password = password;
+    if (user.authProvider === 'google') {
+      user.authProvider = 'local';
+    }
+    user.resetPasswordTokenHash = null;
+    user.resetPasswordExpiresAt = null;
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: 'Password updated successfully. You can now sign in.'
     });
   } catch (error) {
     return res.status(500).json({ message: error.message });
@@ -368,12 +464,97 @@ const requestDataDeletion = async (req, res) => {
       return res.status(400).json({ message: 'Please provide a valid email address' });
     }
     const reference = `DEL-${Date.now().toString().slice(-6)}`;
+
+    if (mongoose.connection.readyState === 1) {
+      await DataDeletionRequest.create({ reference, email, status: 'pending' });
+    } else {
+      inMemoryDeletionRequests.unshift({
+        _id: reference,
+        reference,
+        email,
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      });
+    }
+
     console.log(`[Privacy] Data deletion request #${reference} logged for ${email}`);
     return res.status(202).json({
       success: true,
       reference,
       message: `Data deletion request #${reference} received for ${email}. We will process and confirm within 7 business days.`
     });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    List registered non-admin users for Admin dashboard
+// @route   GET /api/auth/users
+// @access  Admin
+const getAdminUsers = async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) {
+      return res.json([]);
+    }
+    const users = await User.find({ role: { $ne: 'admin' } })
+      .select('name email phone role authProvider ageConsentAcceptedAt termsAcceptedAt marketingOptIn emailOptOut isActive createdAt')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json(users);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    List data deletion requests for Admin review
+// @route   GET /api/auth/data-deletion
+// @access  Admin
+const getDataDeletionRequests = async (req, res) => {
+  try {
+    if (mongoose.connection.readyState === 1) {
+      const list = await DataDeletionRequest.find().sort({ createdAt: -1 }).lean();
+      return res.json(list);
+    }
+    return res.json(inMemoryDeletionRequests);
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Complete (anonymize & delete customer) or dismiss a data deletion request
+// @route   PATCH /api/auth/data-deletion/:id
+// @access  Admin
+const processDataDeletionRequest = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const status = req.body?.status === 'dismissed' ? 'dismissed' : 'completed';
+
+    if (mongoose.connection.readyState === 1) {
+      const filter = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { reference: id };
+      const reqDoc = await DataDeletionRequest.findOne(filter);
+      if (!reqDoc) {
+        return res.status(404).json({ message: 'Deletion request not found' });
+      }
+      if (status === 'completed') {
+        const matchedUser = await User.findOne({ email: reqDoc.email, role: { $ne: 'admin' } });
+        if (matchedUser) {
+          await anonymizeCustomerRecords(matchedUser._id);
+        }
+      }
+      reqDoc.status = status;
+      reqDoc.completedAt = new Date();
+      reqDoc.processedBy = req.user?.email || 'admin';
+      await reqDoc.save();
+      return res.json(reqDoc);
+    }
+
+    const idx = inMemoryDeletionRequests.findIndex((r) => r._id === id || r.reference === id);
+    if (idx === -1) {
+      return res.status(404).json({ message: 'Deletion request not found' });
+    }
+    inMemoryDeletionRequests[idx].status = status;
+    inMemoryDeletionRequests[idx].completedAt = new Date().toISOString();
+    return res.json(inMemoryDeletionRequests[idx]);
   } catch (error) {
     return res.status(500).json({ message: error.message });
   }
@@ -388,5 +569,12 @@ module.exports = {
   getUserProfile,
   unsubscribeEmail,
   deleteMyAccount,
-  requestDataDeletion
+  forgotPassword,
+  resetPassword,
+  requestDataDeletion,
+  getAdminUsers,
+  getDataDeletionRequests,
+  processDataDeletionRequest,
+  hashResetToken,
+  inMemoryDeletionRequests
 };

@@ -4,7 +4,8 @@ const {
   createOrder,
   getOrders,
   getOrderById,
-  updateOrderStatus
+  updateOrderStatus,
+  cancelOrder
 } = require('../controllers/orderController');
 const { protect, adminOnly } = require('../middleware/authMiddleware');
 
@@ -17,5 +18,8 @@ router.route('/:id')
 
 router.route('/:id/status')
   .patch(protect, adminOnly, updateOrderStatus);
+
+router.route('/:id/cancel')
+  .patch(protect, cancelOrder);
 
 module.exports = router;

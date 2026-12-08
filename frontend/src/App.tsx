@@ -58,11 +58,80 @@ const LoadingFallback: React.FC<{ tone?: 'store' | 'navy' }> = ({ tone = 'store'
   </div>
 );
 
-// Scroll to top on route change (keeps in-page hash links working)
+// Scroll to top on route change and update per-route document title & meta description for SEO
+const ROUTE_META: { match: (p: string) => boolean; title: string; description: string }[] = [
+  {
+    match: (p) => p === '/',
+    title: 'Sri Thirumala General Store | Kamareddy Academic Bookstore & Stationery',
+    description: 'Academic textbooks, NCERT & Telangana SSC books, competitive exam guides, notebooks, and student bags on Station Road, Kamareddy.',
+  },
+  {
+    match: (p) => p === '/home',
+    title: 'Storefront | Sri Thirumala Book & Stationery Store',
+    description: 'Shop NCERT textbooks, TSPSC/SSC exam guides, hardbound lab registers, and student bags with store pickup or Kamareddy delivery.',
+  },
+  {
+    match: (p) => p === '/books',
+    title: 'Catalog | Sri Thirumala Book & Stationery Store',
+    description: 'Browse all textbooks, notebooks, question banks, competitive exam guides, and school supplies.',
+  },
+  {
+    match: (p) => p.startsWith('/book/'),
+    title: 'Book Details | Sri Thirumala Book & Stationery Store',
+    description: 'Check book edition, pricing, stock availability, and student reviews at Sri Thirumala Store, Kamareddy.',
+  },
+  {
+    match: (p) => p === '/blog' || p.startsWith('/blog/'),
+    title: 'Study Guides & Store Notes | Sri Thirumala Store',
+    description: 'Exam preparation tips and academic resource guides for Kamareddy students.',
+  },
+  {
+    match: (p) => p === '/contact',
+    title: 'Visit or Contact Us | Sri Thirumala Store, Kamareddy',
+    description: 'Visit Sri Thirumala Book & Stationery Store at Station Road, Kamareddy or message us on WhatsApp.',
+  },
+  {
+    match: (p) => p === '/privacy',
+    title: 'Privacy Policy | Sri Thirumala Store',
+    description: 'How Sri Thirumala Book & Stationery Store collects, uses, protects, and deletes customer data.',
+  },
+  {
+    match: (p) => p === '/terms',
+    title: 'Terms of Service | Sri Thirumala Store',
+    description: 'Terms and conditions for shopping and pickup/delivery with Sri Thirumala Store.',
+  },
+  {
+    match: (p) => p === '/refund-policy',
+    title: 'Refund & Return Policy | Sri Thirumala Store',
+    description: 'Return, exchange, and refund terms for books, stationery, and bags at Sri Thirumala Store.',
+  },
+  {
+    match: (p) => p === '/cookie-policy',
+    title: 'Cookie & Storage Policy | Sri Thirumala Store',
+    description: 'Essential browser storage and optional feature controls used on Sri Thirumala Store.',
+  },
+  {
+    match: (p) => p === '/unsubscribe',
+    title: 'Email Preferences | Sri Thirumala Store',
+    description: 'Unsubscribe from optional emails from Sri Thirumala Book & Stationery Store.',
+  },
+  {
+    match: (p) => p.startsWith('/admin'),
+    title: 'Admin Portal | Sri Thirumala Store',
+    description: 'Staff inventory, orders, transactions, and customer management.',
+  },
+];
+
 const ScrollToTop: React.FC = () => {
   const { pathname } = useLocation();
   useEffect(() => {
     window.scrollTo(0, 0);
+    const matched = ROUTE_META.find((r) => r.match(pathname));
+    if (matched) {
+      document.title = matched.title;
+      const desc = document.querySelector('meta[name="description"]');
+      if (desc) desc.setAttribute('content', matched.description);
+    }
   }, [pathname]);
   return null;
 };

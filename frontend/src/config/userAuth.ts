@@ -85,6 +85,19 @@ export const unsubscribeCustomerEmail = async (email: string): Promise<void> => 
   await axios.post(`${API_URL}/auth/unsubscribe`, { email });
 };
 
+export const requestPasswordReset = async (email: string): Promise<{ message: string }> => {
+  const res = await axios.post<{ message: string }>(`${API_URL}/auth/forgot-password`, { email });
+  return res.data;
+};
+
+export const resetCustomerPassword = async (payload: {
+  token: string;
+  password: string;
+}): Promise<{ message: string }> => {
+  const res = await axios.post<{ message: string }>(`${API_URL}/auth/reset-password`, payload);
+  return res.data;
+};
+
 export const getGoogleClientId = async (): Promise<string | null> => {
   const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
   if (envClientId && String(envClientId).trim()) {

@@ -4,9 +4,10 @@ import { Heart, MailX, MapPin, MessageCircle, Package, ShoppingBag, Trash2, User
 import { toast } from 'sonner';
 import useWishlistStore from '../store/wishlistStore';
 import useCartStore from '../store/cartStore';
-import { useOrders } from '../api/queries';
+import { useCancelOrder, useOrders } from '../api/queries';
 import { deleteCustomerAccount, getUserProfile, logoutCustomer, unsubscribeCustomerEmail } from '../config/userAuth';
-import { getSavedOrders } from '../lib/orderHistory';
+import { clearSavedOrders, getSavedOrders, updateSavedOrderStatus } from '../lib/orderHistory';
+import { Order } from '../types';
 import { ProductCover } from '../components/ProductCard';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -18,10 +19,11 @@ import { cn } from '../lib/utils';
 
 type Tab = 'orders' | 'wishlist' | 'account';
 
-const STATUS: Record<string, { label: string; variant: 'warning' | 'info' | 'success' }> = {
+const STATUS: Record<string, { label: string; variant: 'warning' | 'info' | 'success' | 'danger' }> = {
   Pending: { label: 'Awaiting confirmation', variant: 'warning' },
   Confirmed: { label: 'Confirmed', variant: 'info' },
   Delivered: { label: 'Completed', variant: 'success' },
+  Cancelled: { label: 'Cancelled', variant: 'danger' },
 };
 
 const formatDate = (iso?: string) =>
@@ -31,16 +33,20 @@ const UserDashboard: React.FC = () => {
   const [tab, setTab] = useState<Tab>('orders');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const wishlist = useWishlistStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const addToCart = useCartStore((s) => s.addToCart);
   const clearCart = useCartStore((s) => s.clearCart);
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
   const { data: allOrders = [], isLoading: ordersLoading } = useOrders('customer');
+  const cancelOrderMutation = useCancelOrder();
   const [profile, setProfile] = useState(() => getUserProfile());
+  const [orderReloadKey, setOrderReloadKey] = useState(0);
 
   // Combine server orders for signed-in user with locally saved guest orders
   const myOrders = useMemo(() => {
+    void orderReloadKey;
     const byId = new Map<string, (typeof allOrders)[number]>();
     for (const o of allOrders) {
       if (o._id) byId.set(o._id, o);
@@ -54,7 +60,7 @@ const UserDashboard: React.FC = () => {
       }
     }
     return Array.from(byId.values());
-  }, [allOrders]);
+  }, [allOrders, orderReloadKey]);
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode; count?: number }[] = [
     { id: 'orders', label: 'Orders', icon: <Package className="h-4 w-4" />, count: myOrders.length },
@@ -160,10 +166,19 @@ const UserDashboard: React.FC = () => {
                             {order.deliveryType === 'delivery' ? 'Home delivery' : 'Store pickup'} ·{' '}
                             {order.paymentMethod === 'UPI' ? 'UPI' : order.paymentMethod === 'ONLINE' ? 'Online' : 'Cash'}
                           </p>
-                          {order.pickupVerificationCode && order.status !== 'Delivered' && (
+                          {order.pickupVerificationCode && order.status !== 'Delivered' && order.status !== 'Cancelled' && (
                             <p className="mt-1 font-mono text-[12px] text-store-primary">
                               Pickup code: {order.pickupVerificationCode}
                             </p>
+                          )}
+                          {order.status === 'Pending' && order._id && profile && (
+                            <button
+                              type="button"
+                              onClick={() => setCancelTarget(order)}
+                              className="mt-2 inline-flex text-[12px] font-medium text-rose-700 hover:underline"
+                            >
+                              Cancel order
+                            </button>
                           )}
                         </div>
                       </div>
@@ -332,7 +347,7 @@ const UserDashboard: React.FC = () => {
                 try {
                   await deleteCustomerAccount();
                   clearCart();
-                  localStorage.removeItem('stm_order_history');
+                  clearSavedOrders();
                   localStorage.removeItem('bookstore-wishlist');
                   setProfile(null);
                   setDeleteDialogOpen(false);
@@ -345,6 +360,42 @@ const UserDashboard: React.FC = () => {
               }}
             >
               Confirm deletion
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(cancelTarget)} onOpenChange={(o) => !o && setCancelTarget(null)}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Cancel this order?</DialogTitle>
+            <DialogDescription>
+              Order #{cancelTarget?.orderId || cancelTarget?._id} will be cancelled and its items returned to store stock.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setCancelTarget(null)}>
+              Keep order
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              isLoading={cancelOrderMutation.isPending}
+              onClick={async () => {
+                if (!cancelTarget?._id) return;
+                try {
+                  await cancelOrderMutation.mutateAsync(cancelTarget._id);
+                  updateSavedOrderStatus(cancelTarget._id, 'Cancelled');
+                  setOrderReloadKey((k) => k + 1);
+                  setCancelTarget(null);
+                  toast.success('Order cancelled and stock restored');
+                } catch (err: unknown) {
+                  const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+                  toast.error(msg || 'Could not cancel this order');
+                }
+              }}
+            >
+              Confirm cancellation
             </Button>
           </DialogFooter>
         </DialogContent>
