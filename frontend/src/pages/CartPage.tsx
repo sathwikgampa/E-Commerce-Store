@@ -164,8 +164,14 @@ const CartPage: React.FC = () => {
                 </div>
               )}
               <div className="flex justify-between gap-4">
-                <dt className="text-store-charcoal-light">Delivery</dt>
-                <dd className="text-right text-store-charcoal-light">Chosen at checkout</dd>
+                <dt className="text-store-charcoal-light">Pickup / Delivery</dt>
+                <dd className="text-right text-store-charcoal-light">
+                  Free pickup · {toFreeDelivery > 0 ? `${formatPrice(HOME_DELIVERY_FEE)} delivery` : 'Free delivery'}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-4">
+                <dt className="text-store-charcoal-light">Taxes &amp; platform fees</dt>
+                <dd className="text-right text-emerald-700">Inclusive of GST · ₹0 fees</dd>
               </div>
               <div className="flex items-baseline justify-between border-t border-store-line pt-4">
                 <dt className="font-semibold text-store-charcoal">Total</dt>

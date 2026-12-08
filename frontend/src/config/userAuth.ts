@@ -49,19 +49,40 @@ export const registerCustomer = async (payload: {
   email: string;
   password: string;
   phone?: string;
+  ageConsent?: boolean;
+  termsAccepted?: boolean;
+  marketingOptIn?: boolean;
 }): Promise<CustomerProfile> => {
   const res = await axios.post<AuthResponse>(`${API_URL}/auth/register`, {
     name: payload.name.trim(),
     email: payload.email.trim(),
     password: payload.password,
     phone: payload.phone?.trim() || '',
+    ageConsent: Boolean(payload.ageConsent),
+    termsAccepted: Boolean(payload.termsAccepted),
+    marketingOptIn: Boolean(payload.marketingOptIn),
   });
   return persistCustomerSession(res.data);
 };
 
 export const loginCustomerWithGoogle = async (credential: string): Promise<CustomerProfile> => {
-  const res = await axios.post<AuthResponse>(`${API_URL}/auth/google`, { credential });
+  const res = await axios.post<AuthResponse>(`${API_URL}/auth/google`, {
+    credential,
+    ageConsent: true,
+    termsAccepted: true,
+  });
   return persistCustomerSession(res.data);
+};
+
+export const deleteCustomerAccount = async (): Promise<void> => {
+  await axios.delete(`${API_URL}/auth/account`, {
+    headers: getCustomerAuthHeaders(),
+  });
+  logoutCustomer();
+};
+
+export const unsubscribeCustomerEmail = async (email: string): Promise<void> => {
+  await axios.post(`${API_URL}/auth/unsubscribe`, { email });
 };
 
 export const getGoogleClientId = async (): Promise<string | null> => {

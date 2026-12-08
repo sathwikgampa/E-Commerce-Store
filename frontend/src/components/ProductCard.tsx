@@ -22,15 +22,16 @@ const ring = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visib
 const merchBadge = (product: Product) =>
   product.badge && !/%|discount|off\b/i.test(product.badge) ? product.badge : null;
 
-export const ProductCover: React.FC<{ product: Product; className?: string; priority?: boolean }> = ({
+export const ProductCover: React.FC<{ product: Product; className?: string; priority?: boolean; alt?: string }> = ({
   product,
   className = '',
   priority = false,
+  alt = '',
 }) =>
   product.image ? (
     <img
       src={product.image}
-      alt=""
+      alt={alt}
       width={1024}
       height={1024}
       loading={priority ? 'eager' : 'lazy'}

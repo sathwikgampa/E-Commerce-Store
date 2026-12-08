@@ -1,5 +1,8 @@
 const User = require('../models/User');
+const Order = require('../models/Order');
+const Transaction = require('../models/Transaction');
 const { generateToken } = require('../utils/helpers');
+const { verifyUnsubscribeToken } = require('../utils/emailService');
 const mongoose = require('mongoose');
 
 // @desc    Register a new customer account
@@ -7,7 +10,7 @@ const mongoose = require('mongoose');
 // @access  Public
 const registerUser = async (req, res) => {
   try {
-    const { name, email, password, phone, role } = req.body;
+    const { name, email, password, phone, role, ageConsent, termsAccepted, marketingOptIn } = req.body;
 
     if (!name || !email || !password) {
       return res.status(400).json({ message: 'Please provide name, email and password' });
@@ -21,8 +24,13 @@ const registerUser = async (req, res) => {
       return res.status(403).json({ message: 'Administrator accounts cannot be self-registered' });
     }
 
+    if (ageConsent === false || termsAccepted === false) {
+      return res.status(400).json({ message: 'Age/guardian confirmation and acceptance of Terms & Privacy Policy are required' });
+    }
+
     const safeRole = role === 'student' ? 'student' : 'customer';
     const normalizedEmail = String(email).trim().toLowerCase();
+    const consentTimestamp = new Date();
 
     if (mongoose.connection.readyState === 1) {
       const userExists = await User.findOne({ email: normalizedEmail });
@@ -35,7 +43,10 @@ const registerUser = async (req, res) => {
         email: normalizedEmail,
         password,
         phone: phone || '',
-        role: safeRole
+        role: safeRole,
+        ageConsentAcceptedAt: ageConsent ? consentTimestamp : null,
+        termsAcceptedAt: termsAccepted ? consentTimestamp : null,
+        marketingOptIn: Boolean(marketingOptIn)
       });
 
       return res.status(201).json({
@@ -237,7 +248,9 @@ const googleLogin = async (req, res) => {
           email: normalizedEmail,
           googleId: payload.sub,
           authProvider: 'google',
-          role: 'customer'
+          role: 'customer',
+          ageConsentAcceptedAt: req.body?.ageConsent ? new Date() : null,
+          termsAcceptedAt: req.body?.termsAccepted ? new Date() : null
         });
       }
 
@@ -263,11 +276,117 @@ const googleLogin = async (req, res) => {
   }
 };
 
+// @desc    Unsubscribe email notifications via signed link or request
+// @route   GET|POST /api/auth/unsubscribe
+// @access  Public (signed token required for GET)
+const unsubscribeEmail = async (req, res) => {
+  try {
+    const token = req.query?.token || req.body?.token;
+    const rawEmail = token ? verifyUnsubscribeToken(token) : req.body?.email;
+    const normalizedEmail = rawEmail ? String(rawEmail).trim().toLowerCase() : '';
+
+    if (!normalizedEmail || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      return res.status(400).json({ message: 'Valid unsubscribe token or email address is required' });
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      await User.findOneAndUpdate(
+        { email: normalizedEmail },
+        { emailOptOut: true, marketingOptIn: false }
+      );
+    }
+
+    return res.json({
+      success: true,
+      email: normalizedEmail,
+      message: 'You have been unsubscribed from optional store emails.'
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Delete authenticated customer account & anonymize personal PII
+// @route   DELETE /api/auth/account
+// @access  Private
+const deleteMyAccount = async (req, res) => {
+  try {
+    const currentUserId = req.user?._id || req.user?.id;
+    if (!currentUserId) {
+      return res.status(401).json({ message: 'Authentication required' });
+    }
+    if (req.user?.role === 'admin') {
+      return res.status(403).json({ message: 'Administrator accounts cannot be self-deleted from the storefront.' });
+    }
+
+    if (mongoose.connection.readyState === 1 && mongoose.Types.ObjectId.isValid(currentUserId)) {
+      await Order.updateMany(
+        { user: currentUserId },
+        {
+          $set: {
+            user: null,
+            name: 'Deleted Customer',
+            phone: 'Redacted',
+            address: 'Redacted on user deletion request',
+            orderNotes: '',
+            'userSnapshot.name': 'Deleted Customer',
+            'userSnapshot.phone': '',
+            'userSnapshot.email': ''
+          }
+        }
+      );
+      await Transaction.updateMany(
+        { userId: currentUserId },
+        {
+          $set: {
+            userId: null,
+            'userSnapshot.name': 'Deleted Customer',
+            'userSnapshot.phone': '',
+            'userSnapshot.email': ''
+          }
+        }
+      );
+      await User.findByIdAndDelete(currentUserId);
+    }
+
+    return res.json({
+      success: true,
+      message: 'Your account and personal contact details have been deleted.'
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
+// @desc    Submit a data deletion request by email
+// @route   POST /api/auth/data-deletion
+// @access  Public
+const requestDataDeletion = async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      return res.status(400).json({ message: 'Please provide a valid email address' });
+    }
+    const reference = `DEL-${Date.now().toString().slice(-6)}`;
+    console.log(`[Privacy] Data deletion request #${reference} logged for ${email}`);
+    return res.status(202).json({
+      success: true,
+      reference,
+      message: `Data deletion request #${reference} received for ${email}. We will process and confirm within 7 business days.`
+    });
+  } catch (error) {
+    return res.status(500).json({ message: error.message });
+  }
+};
+
 module.exports = {
   registerUser,
   loginUser,
   googleLogin,
   getAuthConfig,
   adminLogin,
-  getUserProfile
+  getUserProfile,
+  unsubscribeEmail,
+  deleteMyAccount,
+  requestDataDeletion
 };

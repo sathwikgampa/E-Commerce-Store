@@ -1,17 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Heart, MapPin, MessageCircle, Package, ShoppingBag, Trash2, User } from 'lucide-react';
+import { Heart, MailX, MapPin, MessageCircle, Package, ShoppingBag, Trash2, User } from 'lucide-react';
 import { toast } from 'sonner';
 import useWishlistStore from '../store/wishlistStore';
 import useCartStore from '../store/cartStore';
 import { useOrders } from '../api/queries';
-import { getUserProfile, logoutCustomer } from '../config/userAuth';
+import { deleteCustomerAccount, getUserProfile, logoutCustomer, unsubscribeCustomerEmail } from '../config/userAuth';
 import { getSavedOrders } from '../lib/orderHistory';
 import { ProductCover } from '../components/ProductCard';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Badge } from '../components/ui/Badge';
-import { buttonClasses } from '../components/ui/Button';
+import { Button, buttonClasses } from '../components/ui/Button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/Dialog';
 import { STORE, formatPrice } from '../components/landing/landingData';
 import { cn } from '../lib/utils';
 
@@ -28,9 +29,12 @@ const formatDate = (iso?: string) =>
 
 const UserDashboard: React.FC = () => {
   const [tab, setTab] = useState<Tab>('orders');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const wishlist = useWishlistStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
   const addToCart = useCartStore((s) => s.addToCart);
+  const clearCart = useCartStore((s) => s.clearCart);
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
   const { data: allOrders = [], isLoading: ordersLoading } = useOrders('customer');
   const [profile, setProfile] = useState(() => getUserProfile());
@@ -88,13 +92,22 @@ const UserDashboard: React.FC = () => {
       <div className="mt-8 grid gap-8 lg:grid-cols-[13rem_1fr] lg:gap-12">
         <nav aria-label="Account sections">
           <ul role="tablist" className="flex gap-1 overflow-x-auto hide-scrollbar lg:flex-col">
-            {tabs.map((t) => (
+            {tabs.map((t, idx) => (
               <li key={t.id} className="shrink-0">
                 <button
                   type="button"
                   role="tab"
                   aria-selected={tab === t.id}
                   onClick={() => setTab(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                      e.preventDefault();
+                      setTab(tabs[(idx + 1) % tabs.length].id);
+                    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      setTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+                    }
+                  }}
                   className={cn(
                     'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-[14px] font-medium transition-colors',
                     tab === t.id ? 'bg-store-charcoal text-white' : 'text-store-charcoal-light hover:bg-store-accent-dark hover:text-store-charcoal'
@@ -235,22 +248,50 @@ const UserDashboard: React.FC = () => {
                         <dd className="font-medium text-store-charcoal">{profile.email}</dd>
                       </div>
                     </dl>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        logoutCustomer();
-                        setProfile(null);
-                        toast.success('Signed out');
-                      }}
-                      className={buttonClasses('secondary', 'md', false, 'mt-5')}
-                    >
-                      Sign out
-                    </button>
+                    <div className="mt-5 flex flex-wrap gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          logoutCustomer();
+                          setProfile(null);
+                          toast.success('Signed out');
+                        }}
+                        className={buttonClasses('secondary', 'md')}
+                      >
+                        Sign out
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await unsubscribeCustomerEmail(profile.email);
+                            toast.success('Unsubscribed from optional store emails');
+                          } catch {
+                            toast.error('Could not update email preferences right now');
+                          }
+                        }}
+                        className={buttonClasses('ghost', 'md')}
+                      >
+                        <MailX className="h-4 w-4" aria-hidden="true" /> Unsubscribe emails
+                      </button>
+                    </div>
+                    <div className="mt-5 border-t border-store-line pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setDeleteDialogOpen(true)}
+                        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-rose-700 hover:underline"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" /> Delete my account &amp; personal data
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <>
                     <p className="mt-2 text-[14px] leading-relaxed text-store-charcoal-light">
-                      Sign in to sync your orders and reviews across sessions using your customer account.
+                      Sign in to sync your orders and reviews across sessions, or request deletion of previously stored data under{' '}
+                      <Link to="/privacy#data-deletion" className="font-medium text-store-primary underline underline-offset-2">
+                        Privacy &amp; Data Deletion
+                      </Link>.
                     </p>
                     <Link to="/login" className={buttonClasses('secondary', 'md', false, 'mt-5')}>Sign in</Link>
                   </>
@@ -270,6 +311,44 @@ const UserDashboard: React.FC = () => {
           )}
         </section>
       </div>
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent size="sm">
+          <DialogHeader>
+            <DialogTitle>Delete your account?</DialogTitle>
+            <DialogDescription>
+              This permanently removes your account from our database and anonymizes personal contact details on past orders. This cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" onClick={() => setDeleteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              isLoading={isDeleting}
+              onClick={async () => {
+                setIsDeleting(true);
+                try {
+                  await deleteCustomerAccount();
+                  clearCart();
+                  localStorage.removeItem('stm_order_history');
+                  localStorage.removeItem('bookstore-wishlist');
+                  setProfile(null);
+                  setDeleteDialogOpen(false);
+                  toast.success('Your account and personal data have been deleted.');
+                } catch {
+                  toast.error('Could not delete account right now. Please try again.');
+                } finally {
+                  setIsDeleting(false);
+                }
+              }}
+            >
+              Confirm deletion
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

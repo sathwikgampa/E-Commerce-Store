@@ -1,4 +1,30 @@
 // Email notification service backed by Nodemailer SMTP when configured
+const crypto = require('crypto');
+const { getJwtSecret } = require('./helpers');
+
+const createUnsubscribeToken = (email) => {
+  const normalized = String(email || '').trim().toLowerCase();
+  const payload = Buffer.from(normalized, 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', getJwtSecret()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+};
+
+const verifyUnsubscribeToken = (token) => {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = crypto.createHmac('sha256', getJwtSecret()).update(payload).digest('base64url');
+  const a = Buffer.from(sig, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return Buffer.from(payload, 'base64url').toString('utf8');
+};
+
+const buildUnsubscribeUrl = (email) => {
+  const origin = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',')[0].trim();
+  const token = createUnsubscribeToken(email);
+  return `${origin.replace(/\/+$/, '')}/unsubscribe?token=${encodeURIComponent(token)}`;
+};
 
 const getTransporter = () => {
   if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
@@ -24,13 +50,17 @@ const getTransporter = () => {
   });
 };
 
-const sendOrderConfirmationEmail = async ({ to, order }) => {
+const sendOrderConfirmationEmail = async ({ to, order, emailOptOut = false }) => {
   const orderRef = order.orderId || order._id;
+  if (emailOptOut) {
+    return { success: true, message: 'Skipped email send (customer opted out of emails)' };
+  }
   console.log(`[EmailService] Preparing order confirmation for: ${to}`);
   console.log(`[EmailService] Order #${orderRef} - Total: INR ${order.totalAmount}`);
 
   const isEmailRecipient = typeof to === 'string' && /\S+@\S+\.\S+/.test(to);
   const transporter = getTransporter();
+  const unsubscribeUrl = isEmailRecipient ? buildUnsubscribeUrl(to) : '';
 
   if (transporter && isEmailRecipient) {
     try {
@@ -41,6 +71,10 @@ const sendOrderConfirmationEmail = async ({ to, order }) => {
       await transporter.sendMail({
         from: process.env.SMTP_FROM || `"Sri Thirumala Store" <${process.env.SMTP_USER}>`,
         to,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribeUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
+        },
         subject: `Order Confirmed #${orderRef} — Sri Thirumala Store`,
         html: `
           <h2>Thank you for your order, ${order.name}!</h2>
@@ -49,6 +83,11 @@ const sendOrderConfirmationEmail = async ({ to, order }) => {
           <ul>${itemsHtml}</ul>
           <p><strong>Total: ₹${order.totalAmount}</strong> (${order.paymentMethod || 'COD'})</p>
           <p>Sri Thirumala Book &amp; Stationery Store, Station Road, Kamareddy.</p>
+          <hr />
+          <p style="font-size:12px;color:#555;">
+            Do not want to receive email updates from us?
+            <a href="${unsubscribeUrl}">Unsubscribe or manage email preferences</a>.
+          </p>
         `
       });
       return { success: true, message: 'Email sent successfully' };
@@ -60,6 +99,7 @@ const sendOrderConfirmationEmail = async ({ to, order }) => {
 
   return {
     success: true,
+    unsubscribeUrl,
     message: transporter
       ? 'Skipped SMTP send (no customer email address provided)'
       : 'Mock email logged successfully (No SMTP configured)'
@@ -94,5 +134,8 @@ const sendLowStockNotification = async ({ products }) => {
 
 module.exports = {
   sendOrderConfirmationEmail,
-  sendLowStockNotification
+  sendLowStockNotification,
+  createUnsubscribeToken,
+  verifyUnsubscribeToken,
+  buildUnsubscribeUrl
 };

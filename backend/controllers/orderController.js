@@ -77,6 +77,12 @@ const createOrder = async (req, res) => {
     const { userId, rawUserId, userSnapshot } = resolveOrderUser(req);
     const resolvedMethod = paymentMethod || 'COD';
     const resolvedDelivery = deliveryType === 'delivery' ? 'delivery' : 'pickup';
+    const safeAddress =
+      address && String(address).trim()
+        ? String(address).trim()
+        : resolvedDelivery === 'pickup'
+          ? 'Store Pickup: Station Road, Kamareddy'
+          : '';
 
     if (resolvedDelivery === 'delivery') {
       const normalizedPin = String(pincode || '').trim();
@@ -84,6 +90,9 @@ const createOrder = async (req, res) => {
         return res.status(400).json({
           message: 'Home delivery is currently available only in Kamareddy (503111, 503110, 503114, 503122). Please select Store Pickup.'
         });
+      }
+      if (!safeAddress) {
+        return res.status(400).json({ message: 'Please provide a delivery street address' });
       }
     }
 
@@ -172,7 +181,7 @@ const createOrder = async (req, res) => {
           userSnapshot: { name: userSnapshot.name, phone: userSnapshot.phone, email: userSnapshot.email },
           name,
           phone,
-          address,
+          address: safeAddress,
           pincode: pincode || '503111',
           deliveryType: resolvedDelivery,
           deliveryFee: pricing.deliveryFee,
@@ -221,7 +230,11 @@ const createOrder = async (req, res) => {
       }
 
       // Trigger asynchronous email confirmation
-      sendOrderConfirmationEmail({ to: userSnapshot.email || phone, order: savedOrder }).catch(() => {});
+      sendOrderConfirmationEmail({
+        to: userSnapshot.email || phone,
+        order: savedOrder,
+        emailOptOut: Boolean(req.user?.emailOptOut)
+      }).catch(() => {});
 
       return res.status(201).json(savedOrder);
     }

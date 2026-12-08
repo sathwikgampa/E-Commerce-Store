@@ -29,18 +29,30 @@ const baseCheckoutSchema = z.object({
   phone: z.string().regex(/^[6-9]\d{9}$/, { message: 'Enter a valid 10-digit Indian mobile number' }),
   email: z.string().email({ message: 'Enter a valid email address' }).optional().or(z.literal('')),
   pincode: z.string().regex(/^\d{6}$/, { message: 'Pincode must be exactly 6 digits' }),
-  address: z.string().min(10, { message: 'Please provide full street, house number, or school landmark' }),
+  address: z.string().optional().or(z.literal('')),
   orderNotes: z.string().optional(),
+  acceptPolicies: z.boolean().refine((v) => v === true, {
+    message: 'Please accept the Terms of Service, Privacy Policy, and Refund Policy to place an order',
+  }),
 });
 
 const buildCheckoutSchema = (deliveryType: DeliveryType) =>
   baseCheckoutSchema.superRefine((val, ctx) => {
-    if (deliveryType === 'delivery' && !isServiceablePincode(val.pincode)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['pincode'],
-        message: `Home delivery is currently available only in Kamareddy (${SERVICEABLE_PINCODES.join(', ')}). Please select Store Pickup.`,
-      });
+    if (deliveryType === 'delivery') {
+      if (!val.address || val.address.trim().length < 10) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['address'],
+          message: 'Please provide full street, house number, or school landmark',
+        });
+      }
+      if (!isServiceablePincode(val.pincode)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['pincode'],
+          message: `Home delivery is currently available only in Kamareddy (${SERVICEABLE_PINCODES.join(', ')}). Please select Store Pickup.`,
+        });
+      }
     }
   });
 
@@ -157,11 +169,12 @@ const CheckoutPage: React.FC = () => {
       pincode: '503111',
       address: '',
       orderNotes: '',
+      acceptPolicies: false,
     },
   });
 
   useEffect(() => {
-    if (deliveryType === 'pickup') clearErrors('pincode');
+    if (deliveryType === 'pickup') clearErrors(['pincode', 'address']);
   }, [deliveryType, clearErrors]);
 
   // Redirect if cart is empty and no order has just been placed
@@ -190,7 +203,11 @@ const CheckoutPage: React.FC = () => {
       ...(values.email ? { email: values.email } : {}),
       pincode: values.pincode,
       address:
-        deliveryType === 'pickup' ? `Store Pickup: Station Road, Kamareddy (Note: ${values.address})` : values.address,
+        deliveryType === 'pickup'
+          ? values.address?.trim()
+            ? `Store Pickup: Station Road, Kamareddy (Note: ${values.address.trim()})`
+            : 'Store Pickup: Station Road, Kamareddy'
+          : values.address!.trim(),
       paymentMethod,
       items: items.map((item) => ({
         product: item.product._id,
@@ -411,16 +428,27 @@ const CheckoutPage: React.FC = () => {
                 {(a) => <Input {...a} {...register('phone')} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit mobile number" />}
               </Field>
               <Field
-                label={deliveryType === 'pickup' ? 'Address or landmark' : 'Delivery address'}
-                required
+                label={deliveryType === 'pickup' ? 'Pickup note' : 'Delivery address'}
+                optional={deliveryType === 'pickup'}
+                required={deliveryType === 'delivery'}
                 error={errors.address?.message}
+                hint={deliveryType === 'pickup' ? 'Not required for walk-in pickup — no address data collected unless you add a note.' : undefined}
                 className="sm:col-span-2"
               >
-                {(a) => <Input {...a} {...register('address')} autoComplete="street-address" placeholder="House number, street, colony or school landmark" />}
+                {(a) => (
+                  <Input
+                    {...a}
+                    {...register('address')}
+                    autoComplete={deliveryType === 'delivery' ? 'street-address' : 'off'}
+                    placeholder={deliveryType === 'pickup' ? 'e.g. Collecting after 5 PM (optional)' : 'House number, street, colony or school landmark'}
+                  />
+                )}
               </Field>
-              <Field label="Pincode" required error={errors.pincode?.message}>
-                {(a) => <Input {...a} {...register('pincode')} inputMode="numeric" autoComplete="postal-code" maxLength={6} />}
-              </Field>
+              {deliveryType === 'delivery' && (
+                <Field label="Pincode" required error={errors.pincode?.message}>
+                  {(a) => <Input {...a} {...register('pincode')} inputMode="numeric" autoComplete="postal-code" maxLength={6} />}
+                </Field>
+              )}
               <Field label="Order note" optional>
                 {(a) => <Input {...a} {...register('orderNotes')} placeholder="e.g. Telugu medium edition" />}
               </Field>
@@ -465,7 +493,7 @@ const CheckoutPage: React.FC = () => {
             </div>
             {paymentMethod === 'UPI' && (
               <p className="mt-3 rounded-lg bg-white px-4 py-3 text-[13px] text-store-charcoal-light ring-1 ring-store-line">
-                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">{paymentConfig?.upiId || 'test@upi'}</strong>. No payment is taken on this page.
+                Store UPI ID: <strong className="font-mono font-semibold text-store-charcoal">{paymentConfig?.upiId || 'srithirumala@upi'}</strong>. No payment is taken on this page.
               </p>
             )}
           </fieldset>
@@ -508,13 +536,36 @@ const CheckoutPage: React.FC = () => {
                 <dt className="text-store-charcoal-light">{deliveryType === 'pickup' ? 'Store pickup' : 'Home delivery'}</dt>
                 <dd className="tabular">{totals.deliveryFee === 0 ? <span className="text-emerald-700">Free</span> : formatPrice(totals.deliveryFee)}</dd>
               </div>
+              <div className="flex justify-between">
+                <dt className="text-store-charcoal-light">Taxes &amp; fees</dt>
+                <dd className="text-emerald-700">Included (zero extra fees)</dd>
+              </div>
               <div className="flex items-baseline justify-between border-t border-store-line pt-4">
                 <dt className="font-semibold">Total to pay</dt>
                 <dd className="text-xl font-semibold tabular">{formatPrice(totals.total)}</dd>
               </div>
             </dl>
 
-            <Button type="submit" size="lg" fullWidth className="mt-6" isLoading={submitOrderMutation.isPending || isPayingOnline}>
+            <div className="mt-5 rounded-xl border border-store-line bg-store-accent/60 p-3.5 text-[13px] text-store-charcoal-light">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  {...register('acceptPolicies')}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-store-primary"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link to="/terms" className="font-medium text-store-primary underline underline-offset-2">Terms of Service</Link>,{' '}
+                  <Link to="/privacy" className="font-medium text-store-primary underline underline-offset-2">Privacy Policy</Link>, and{' '}
+                  <Link to="/refund-policy" className="font-medium text-store-primary underline underline-offset-2">Refund Policy</Link>. <span className="text-rose-700">*</span>
+                </span>
+              </label>
+              {errors.acceptPolicies && (
+                <p className="mt-1.5 pl-6 text-[12px] font-medium text-rose-700">{errors.acceptPolicies.message}</p>
+              )}
+            </div>
+
+            <Button type="submit" size="lg" fullWidth className="mt-5" isLoading={submitOrderMutation.isPending || isPayingOnline}>
               {isPayingOnline ? 'Opening payment…' : submitOrderMutation.isPending ? 'Placing order…' : `Place order · ${formatPrice(totals.total)}`}
             </Button>
             <p className="mt-3 text-center text-[12px] text-store-charcoal-light">

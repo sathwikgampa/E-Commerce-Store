@@ -58,7 +58,9 @@ const BlogPostPage: React.FC = () => {
           </h1>
           <p className="mt-5 text-[18px] leading-relaxed text-store-charcoal-light">{post.excerpt}</p>
           <div className="mt-8 flex flex-wrap items-center gap-4 border-y border-store-line py-4">
-            <img src={post.author.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-store-charcoal text-xs font-semibold text-white" aria-hidden="true">
+              ST
+            </span>
             <div className="min-w-0 flex-1 text-[14px]">
               <p className="font-medium text-store-charcoal">{post.author.name}</p>
               <p className="text-store-charcoal-light">
@@ -73,7 +75,7 @@ const BlogPostPage: React.FC = () => {
       </div>
 
       <figure className="mx-auto mt-10 max-w-[64rem] px-5 sm:px-8">
-        <img src={post.coverImage} alt="" className="aspect-[16/9] w-full rounded-2xl bg-store-muted object-cover" />
+        <img src={post.coverImage} alt={`${post.title} cover image`} className="aspect-[16/9] w-full rounded-2xl bg-store-muted object-cover" />
       </figure>
 
       <div className="mx-auto mt-12 max-w-reading px-5 text-[17px] leading-[1.8] text-store-charcoal-light sm:px-8">

@@ -61,7 +61,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
       <DialogContent size="xl" className="p-0 sm:p-0">
         <div className="grid grid-cols-1 md:grid-cols-2">
           <div className="relative aspect-[16/10] overflow-hidden bg-store-muted sm:aspect-[4/3] md:aspect-auto md:min-h-[420px] md:rounded-l-2xl">
-            <ProductCover product={product} className={cn('absolute inset-0', !product.inStock && 'opacity-60')} />
+            <ProductCover product={product} alt={product.title} className={cn('absolute inset-0', !product.inStock && 'opacity-60')} />
           </div>
 
           <div className="flex flex-col p-4 sm:p-7">

@@ -352,12 +352,12 @@ const LandingPage: React.FC = () => {
                           <span className="block text-[16px] font-medium leading-snug text-white group-hover:underline group-hover:underline-offset-4 sm:text-[18px]">
                             {product.title}
                           </span>
-                          <span className="mt-1 block truncate text-[14px] text-white/60">{product.author}</span>
+                          <span className="mt-1 block truncate text-[14px] text-white/75">{product.author}</span>
                         </span>
                         <span className="shrink-0 text-right">
                           <span className="block text-[16px] font-medium text-white">{formatPrice(product.price)}</span>
                           {product.originalPrice && product.originalPrice > product.price && (
-                            <span className="block text-[13px] text-white/50 line-through">
+                            <span className="block text-[13px] text-white/70 line-through">
                               <span className="sr-only">Was </span>
                               {formatPrice(product.originalPrice)}
                             </span>

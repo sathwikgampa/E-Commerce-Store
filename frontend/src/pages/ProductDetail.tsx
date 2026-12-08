@@ -158,7 +158,7 @@ const ProductDetail: React.FC = () => {
         {/* Imagery */}
         <div className="lg:col-span-6">
           <div className="relative aspect-square overflow-hidden rounded-2xl bg-store-muted lg:sticky lg:top-28">
-            <ProductCover product={product} priority className={cn(!product.inStock && 'opacity-60')} />
+            <ProductCover product={product} priority alt={product.title} className={cn(!product.inStock && 'opacity-60')} />
             {product.badge && !/%|discount|off\b/i.test(product.badge) && (
               <span className="absolute left-4 top-4 rounded-md bg-white/95 px-2.5 py-1 text-xs font-medium text-store-charcoal">
                 {product.badge}
@@ -267,7 +267,7 @@ const ProductDetail: React.FC = () => {
       {/* Details tabs */}
       <section id="product-tabs" className="mt-16 scroll-mt-28">
         <div role="tablist" aria-label="Product information" className="flex gap-6 overflow-x-auto border-b border-store-line hide-scrollbar">
-          {tabs.map((tab) => (
+          {tabs.map((tab, idx) => (
             <button
               key={tab.id}
               role="tab"
@@ -275,6 +275,15 @@ const ProductDetail: React.FC = () => {
               aria-selected={activeTab === tab.id}
               aria-controls={`panel-${tab.id}`}
               onClick={() => setActiveTab(tab.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  setActiveTab(tabs[(idx + 1) % tabs.length].id);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+                }
+              }}
               className={cn(
                 '-mb-px shrink-0 border-b-2 py-3.5 text-[15px] font-medium transition-colors',
                 activeTab === tab.id ? 'border-store-primary text-store-charcoal' : 'border-transparent text-store-charcoal-light hover:text-store-charcoal'

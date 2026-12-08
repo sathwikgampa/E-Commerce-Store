@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -13,13 +14,16 @@ const contactSchema = z.object({
   email: z.string().email({ message: 'Enter a valid email address' }),
   subject: z.string().min(4, { message: 'Subject must be at least 4 characters long' }),
   message: z.string().min(10, { message: 'Message must be at least 10 characters long' }),
+  consent: z.boolean().refine((v) => v === true, { message: 'Please confirm consent before sending via WhatsApp' }),
 });
 
 type ContactFormValues = z.infer<typeof contactSchema>;
 
 const ContactPage: React.FC = () => {
+  const [showMap, setShowMap] = useState(false);
   const { register, handleSubmit, formState: { errors } } = useForm<ContactFormValues>({
     resolver: zodResolver(contactSchema),
+    defaultValues: { consent: false },
   });
 
   // There is no inquiry API; the message is handed to WhatsApp, where the store replies.
@@ -76,15 +80,34 @@ const ContactPage: React.FC = () => {
             </li>
           </ul>
 
-          <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-store-muted ring-1 ring-store-line">
-            <iframe
-              src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3788.924296683526!2d78.32431697523555!3d18.31885447471852!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcc79debd133bd5%3A0xc3f8e5b61e0bbd34!2sKamareddy%2C%20Telangana!5e0!3m2!1sen!2sin!4v1709400000000!5m2!1sen!2sin"
-              className="absolute inset-0 h-full w-full border-0"
-              allowFullScreen
-              loading="lazy"
-              referrerPolicy="no-referrer-when-downgrade"
-              title="Map showing Sri Thirumala store in Kamareddy"
-            />
+          <div className="relative flex aspect-[4/3] flex-col items-center justify-center overflow-hidden rounded-2xl bg-store-muted p-6 text-center ring-1 ring-store-line">
+            {showMap ? (
+              <iframe
+                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3788.924296683526!2d78.32431697523555!3d18.31885447471852!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3bcc79debd133bd5%3A0xc3f8e5b61e0bbd34!2sKamareddy%2C%20Telangana!5e0!3m2!1sen!2sin!4v1709400000000!5m2!1sen!2sin"
+                className="absolute inset-0 h-full w-full border-0"
+                allowFullScreen
+                loading="lazy"
+                referrerPolicy="no-referrer-when-downgrade"
+                title="Map showing Sri Thirumala store in Kamareddy"
+              />
+            ) : (
+              <>
+                <MapPin className="h-8 w-8 text-store-primary" aria-hidden="true" />
+                <p className="mt-3 text-[15px] font-semibold text-store-charcoal">{STORE.legalName}</p>
+                <p className="mt-1 max-w-xs text-[13px] text-store-charcoal-light">{STORE.address}</p>
+                <p className="mt-1 text-[12px] text-store-charcoal-light">
+                  Interactive map loads Google Maps (third-party cookies) only when clicked.
+                </p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setShowMap(true)}>
+                    Load interactive map
+                  </Button>
+                  <a href={STORE.mapsHref} target="_blank" rel="noreferrer" className={buttonClasses('primary', 'sm')}>
+                    <Navigation className="h-3.5 w-3.5" aria-hidden="true" /> Open in Google Maps
+                  </a>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
@@ -107,6 +130,16 @@ const ContactPage: React.FC = () => {
               <Field label="Message" required error={errors.message?.message} className="sm:col-span-2">
                 {(a) => <Textarea {...a} {...register('message')} rows={5} placeholder="Book titles, class or course, and quantities you need" />}
               </Field>
+              <div className="sm:col-span-2">
+                <label className="flex cursor-pointer items-start gap-2.5 text-[13px] text-store-charcoal-light">
+                  <input type="checkbox" {...register('consent')} className="mt-0.5 h-4 w-4 shrink-0 accent-store-primary" />
+                  <span>
+                    I consent to share my inquiry with {STORE.legalName} via WhatsApp under our{' '}
+                    <Link to="/privacy" className="font-medium text-store-primary underline underline-offset-2">Privacy Policy</Link>. <span className="text-rose-700">*</span>
+                  </span>
+                </label>
+                {errors.consent && <p className="mt-1 pl-6 text-[12px] font-medium text-rose-700">{errors.consent.message}</p>}
+              </div>
               <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
                 <Button type="submit" size="lg">
                   <Send className="h-4 w-4" aria-hidden="true" /> Send via WhatsApp

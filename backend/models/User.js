@@ -56,6 +56,22 @@ const UserSchema = new mongoose.Schema(
     isActive: {
       type: Boolean,
       default: true
+    },
+    ageConsentAcceptedAt: {
+      type: Date,
+      default: null
+    },
+    termsAcceptedAt: {
+      type: Date,
+      default: null
+    },
+    marketingOptIn: {
+      type: Boolean,
+      default: false
+    },
+    emailOptOut: {
+      type: Boolean,
+      default: false
     }
   },
   {

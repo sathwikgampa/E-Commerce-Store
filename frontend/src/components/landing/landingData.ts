@@ -4,15 +4,19 @@ import { Product } from '../../types';
 export const focusRing =
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ember';
 
-// Store facts already published in the Navbar, Footer and Checkout
+// Store facts published in the Navbar, Footer, Contact and Legal pages
 export const STORE = {
+  legalName: 'Sri Thirumala General Store',
+  tradeName: 'Sri Thirumala Book & Stationery Store',
+  email: 'support@srithirumala.com',
   phoneDisplay: '+91 99498 86640',
   phoneHref: 'tel:9949886640',
   whatsappHref:
     'https://wa.me/919949886640?text=Hi%20Sri%20Thirumala%20Store%2C%20I%20would%20like%20to%20inquire%20about%20books',
-  address: 'Station Road, Kamareddy, Telangana 503111',
+  address: 'Station Road, near the Railway Station, Kamareddy, Telangana 503111, India',
   mapsHref: 'https://maps.google.com/maps?q=Station%20Road,%20Kamareddy%20-%20503111',
-  hours: '9:00 AM – 9:00 PM',
+  hours: 'Mon–Sat 9:00 AM – 9:00 PM · Sun 10:00 AM – 6:00 PM',
+  serviceArea: 'Kamareddy Town (503111, 503110, 503114, 503122)',
 };
 
 // One-line descriptions for the catalog categories that exist in the product data

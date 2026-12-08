@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, Navigate, useLocation } from 'react-router-dom';
+import { useNavigate, Navigate, useLocation, Link } from 'react-router-dom';
 import { Eye, EyeOff, Heart, Package, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Field, Input } from '../components/ui/Field';
@@ -9,7 +9,7 @@ import { isCustomerAuthenticated, loginCustomer, registerCustomer } from '../con
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { cn } from '../lib/utils';
 
-type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
+type Errors = Partial<Record<'name' | 'email' | 'password' | 'ageConsent' | 'termsAccepted' | 'form', string>>;
 
 const UserLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -21,6 +21,9 @@ const UserLogin: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
+  const [ageConsent, setAgeConsent] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
@@ -34,6 +37,8 @@ const UserLogin: React.FC = () => {
     else if (!/^\S+@\S+\.\S+$/.test(email)) next.email = 'Enter a valid email address.';
     if (!password) next.password = 'Enter your password.';
     else if (!isLogin && password.length < 6) next.password = 'Password must be at least 6 characters.';
+    if (!isLogin && !ageConsent) next.ageConsent = 'Confirm you are 18+ or have parent/guardian permission.';
+    if (!isLogin && !termsAccepted) next.termsAccepted = 'Please accept the Terms of Service and Privacy Policy.';
     return next;
   };
 
@@ -50,7 +55,14 @@ const UserLogin: React.FC = () => {
         toast.success(`Welcome back, ${profile.name}!`);
         navigate(redirectTo, { replace: true });
       } else {
-        const profile = await registerCustomer({ name, email, password });
+        const profile = await registerCustomer({
+          name,
+          email,
+          password,
+          ageConsent,
+          termsAccepted,
+          marketingOptIn,
+        });
         toast.success(`Account created — welcome, ${profile.name}!`);
         navigate(redirectTo, { replace: true });
       }
@@ -99,6 +111,12 @@ const UserLogin: React.FC = () => {
               role="tab"
               aria-selected={isLogin === tab.value}
               onClick={() => switchMode(tab.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  switchMode(!isLogin);
+                }
+              }}
               className={cn(
                 'h-10 rounded-md text-[14px] font-medium transition-colors',
                 isLogin === tab.value ? 'bg-white text-store-charcoal shadow-card' : 'text-store-charcoal-light hover:text-store-charcoal'
@@ -161,6 +179,54 @@ const UserLogin: React.FC = () => {
               </div>
             )}
           </Field>
+          {!isLogin && (
+            <div className="space-y-3 rounded-xl border border-store-line bg-white p-3.5 text-[13px] text-store-charcoal-light">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={ageConsent}
+                  onChange={(e) => {
+                    setAgeConsent(e.target.checked);
+                    setErrors((prev) => ({ ...prev, ageConsent: undefined }));
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-store-primary"
+                />
+                <span>
+                  I confirm I am at least <strong>18 years old</strong>, or I have a parent/guardian&apos;s consent to create an account and shop. <span className="text-rose-700">*</span>
+                </span>
+              </label>
+              {errors.ageConsent && <p className="pl-6 text-[12px] font-medium text-rose-700">{errors.ageConsent}</p>}
+
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => {
+                    setTermsAccepted(e.target.checked);
+                    setErrors((prev) => ({ ...prev, termsAccepted: undefined }));
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-store-primary"
+                />
+                <span>
+                  I agree to the{' '}
+                  <Link to="/terms" className="font-medium text-store-primary underline underline-offset-2">Terms of Service</Link>
+                  {' '}and{' '}
+                  <Link to="/privacy" className="font-medium text-store-primary underline underline-offset-2">Privacy Policy</Link>. <span className="text-rose-700">*</span>
+                </span>
+              </label>
+              {errors.termsAccepted && <p className="pl-6 text-[12px] font-medium text-rose-700">{errors.termsAccepted}</p>}
+
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={marketingOptIn}
+                  onChange={(e) => setMarketingOptIn(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-store-primary"
+                />
+                <span>Optional: Send me exam-book restock updates (you can unsubscribe anytime).</span>
+              </label>
+            </div>
+          )}
           <Button type="submit" size="lg" fullWidth isLoading={isSubmitting}>
             {isLogin ? 'Sign in' : 'Create account'}
           </Button>
@@ -180,6 +246,11 @@ const UserLogin: React.FC = () => {
           }}
           onError={(msg) => setErrors({ form: msg })}
         />
+        <p className="mt-3 text-center text-[12px] leading-relaxed text-store-charcoal-light">
+          By continuing with Google, you confirm you are 18+ (or have parent/guardian permission) and agree to our{' '}
+          <Link to="/terms" className="underline underline-offset-2 hover:text-store-charcoal">Terms</Link> &amp;{' '}
+          <Link to="/privacy" className="underline underline-offset-2 hover:text-store-charcoal">Privacy Policy</Link>.
+        </p>
       </div>
     </div>
   );

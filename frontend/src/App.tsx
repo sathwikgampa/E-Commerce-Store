@@ -9,6 +9,7 @@ import { buttonClasses } from './components/ui/Button';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import BottomNavigation from './components/BottomNavigation';
+import CookieConsentBanner from './components/CookieConsentBanner';
 import { isAdminAuthenticated } from './config/adminAuth';
 import { isCustomerAuthenticated } from './config/userAuth';
 
@@ -26,6 +27,7 @@ const UserLogin = lazy(() => import('./pages/UserLogin'));
 const UserDashboard = lazy(() => import('./pages/UserDashboard'));
 const BlogPage = lazy(() => import('./pages/BlogPage'));
 const BlogPostPage = lazy(() => import('./pages/BlogPostPage'));
+const LegalPolicyPage = lazy(() => import('./pages/LegalPolicyPage'));
 
 // Admin Pages
 const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
@@ -168,6 +170,11 @@ const AppRoutes: React.FC = () => {
             <Route path="/portal"       element={<Navigate to="/account" replace />} />
             <Route path="/blog"         element={<BlogPage />} />
             <Route path="/blog/:id"   element={<BlogPostPage />} />
+            <Route path="/privacy"       element={<LegalPolicyPage kind="privacy" />} />
+            <Route path="/terms"         element={<LegalPolicyPage kind="terms" />} />
+            <Route path="/refund-policy" element={<LegalPolicyPage kind="refund" />} />
+            <Route path="/cookie-policy" element={<LegalPolicyPage kind="cookies" />} />
+            <Route path="/unsubscribe"   element={<LegalPolicyPage kind="unsubscribe" />} />
             <Route
               path="*"
               element={
@@ -189,6 +196,7 @@ const AppRoutes: React.FC = () => {
           </Routes>
         </AppShell>
       )}
+      <CookieConsentBanner />
     </>
   );
 };

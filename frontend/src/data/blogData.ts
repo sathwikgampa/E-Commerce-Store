@@ -33,16 +33,16 @@ export const BLOG_POSTS: BlogPost[] = [
     excerpt: 'A comprehensive syllabus breakdown and vetted booklist for Telangana public service examinations, curated by academic toppers and local bookstore mentors.',
     category: 'Exam Preparation',
     author: {
-      name: 'V. R. Sharma',
-      role: 'Competitive Exams Mentor & Educator',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+      name: 'Sri Thirumala Editorial Desk',
+      role: 'Academic & Competitive Exams Guidance',
+      avatar: '',
     },
     publishedAt: 'October 8, 2025',
     readTime: '6 min read',
     coverImage: '/images/products/tspsc-group4-guide.jpg',
     tags: ['TSPSC', 'Telangana History', 'General Studies', 'Competitive Exams'],
     content: {
-      intro: 'Preparing for Telangana State Public Service Commission (TSPSC) examinations requires disciplined subject mastery rather than collecting dozens of unfinished guides. At Sri Thirumala Store, we observe hundreds of aspirants visiting every season to consult on verified regional publications.',
+      intro: 'Preparing for Telangana State Public Service Commission (TSPSC) examinations requires disciplined subject mastery rather than collecting dozens of unfinished guides. Here is a structured booklist commonly requested by aspirants at our Kamareddy store.',
       sections: [
         {
           heading: '1. Telangana History, Culture & Movement',
@@ -78,9 +78,9 @@ export const BLOG_POSTS: BlogPost[] = [
     excerpt: 'Paper GSM, ruling types, smooth ink flow, and ergonomic binding: here is how the right student supplies reduce fatigue and elevate handwriting.',
     category: 'Stationery Guide',
     author: {
-      name: 'P. Sai Krishna',
-      role: 'Stationery Specialist at Sri Thirumala',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+      name: 'Sri Thirumala Stationery Team',
+      role: 'Stationery & Supplies Desk',
+      avatar: '',
     },
     publishedAt: 'September 28, 2025',
     readTime: '4 min read',
@@ -113,9 +113,9 @@ export const BLOG_POSTS: BlogPost[] = [
     excerpt: 'Key strategies to score a perfect 10 GPA in the Telangana SSC Board examinations using NCERT foundations and VGS chapter-wise question banks.',
     category: 'Study Tips',
     author: {
-      name: 'K. Sunitha Reddy',
-      role: 'Senior High School Academic Advisor',
-      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
+      name: 'Sri Thirumala Curriculum Desk',
+      role: 'School & Board Reference Team',
+      avatar: '',
     },
     publishedAt: 'September 15, 2025',
     readTime: '5 min read',
@@ -137,7 +137,7 @@ export const BLOG_POSTS: BlogPost[] = [
           body: 'In the final 60 days before exams, solve one full 3-hour paper every weekend to build exam stamina and refine presentation skills.'
         }
       ],
-      conclusion: 'Sri Thirumala is an authorised regional distributor of official VGS publications, SSC question banks, and NCERT textbooks in Kamareddy.'
+      conclusion: 'Visit Sri Thirumala General Store at Station Road, Kamareddy to inspect available VGS question banks and NCERT editions in person.'
     },
     recommendedProductIds: ['tb-2', 'qb-1']
   }

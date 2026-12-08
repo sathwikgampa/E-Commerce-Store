@@ -3,13 +3,25 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
 const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
-const { registerUser, loginUser, googleLogin, getAuthConfig } = require('../controllers/authController');
+const {
+  registerUser,
+  loginUser,
+  googleLogin,
+  getAuthConfig,
+  unsubscribeEmail,
+  deleteMyAccount,
+  requestDataDeletion
+} = require('../controllers/authController');
 const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
 const { createOrder, getOrders, updateOrderStatus } = require('../controllers/orderController');
 const { getTransactions } = require('../controllers/transactionController');
 const { createProductReview, getProductReviews, markReviewHelpful } = require('../controllers/reviewController');
 const { getPaymentConfig, verifyRazorpayPayment } = require('../controllers/paymentController');
-const { sendOrderConfirmationEmail, sendLowStockNotification } = require('../utils/emailService');
+const {
+  sendOrderConfirmationEmail,
+  sendLowStockNotification,
+  createUnsubscribeToken
+} = require('../utils/emailService');
 
 const mockRes = () => {
   const res = {
@@ -356,8 +368,57 @@ describe('Payments & Email Service', () => {
       order: { orderId: 'STM-111111', name: 'Raju', totalAmount: 300, items: [] }
     });
     assert.equal(res1.success, true);
+    assert.match(res1.unsubscribeUrl, /\/unsubscribe\?token=/);
+
+    const optedOut = await sendOrderConfirmationEmail({
+      to: 'student@example.com',
+      order: { orderId: 'STM-111111', name: 'Raju', totalAmount: 300, items: [] },
+      emailOptOut: true
+    });
+    assert.match(optedOut.message, /opted out/i);
 
     const res2 = await sendLowStockNotification({ products: [{ title: 'Book', stockQuantity: 2 }] });
     assert.equal(res2.success, true);
+  });
+
+  it('enforces age/terms consent, supports email unsubscribe, and handles data/account deletion', async () => {
+    const missingConsent = mockRes();
+    await registerUser(
+      { body: { name: 'Kid User', email: 'kid@example.com', password: 'password123', ageConsent: false, termsAccepted: true } },
+      missingConsent
+    );
+    assert.equal(missingConsent.statusCode, 400);
+
+    const badUnsub = mockRes();
+    await unsubscribeEmail({ query: { token: 'tampered.token' } }, badUnsub);
+    assert.equal(badUnsub.statusCode, 400);
+
+    const validToken = createUnsubscribeToken('buyer@example.com');
+    const goodUnsub = mockRes();
+    await unsubscribeEmail({ query: { token: validToken } }, goodUnsub);
+    assert.equal(goodUnsub.statusCode, 200);
+    assert.equal(goodUnsub.body.email, 'buyer@example.com');
+
+    const badDel = mockRes();
+    await requestDataDeletion({ body: { email: 'not-an-email' } }, badDel);
+    assert.equal(badDel.statusCode, 400);
+
+    const goodDel = mockRes();
+    await requestDataDeletion({ body: { email: 'buyer@example.com' } }, goodDel);
+    assert.equal(goodDel.statusCode, 202);
+    assert.match(goodDel.body.reference, /^DEL-\d+$/);
+
+    const unauthAcct = mockRes();
+    await deleteMyAccount({}, unauthAcct);
+    assert.equal(unauthAcct.statusCode, 401);
+
+    const adminAcct = mockRes();
+    await deleteMyAccount({ user: { id: 'admin-primary', role: 'admin' } }, adminAcct);
+    assert.equal(adminAcct.statusCode, 403);
+
+    const custAcct = mockRes();
+    await deleteMyAccount({ user: { id: 'user-123', role: 'customer' } }, custAcct);
+    assert.equal(custAcct.statusCode, 200);
+    assert.equal(custAcct.body.success, true);
   });
 });

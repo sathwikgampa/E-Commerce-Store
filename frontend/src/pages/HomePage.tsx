@@ -11,14 +11,12 @@ import {
   Trophy,
   Sparkles,
   ArrowRight,
-  Star,
   CheckCircle,
   MapPin,
   Phone,
   Clock,
   ArrowUpRight,
   BadgeCheck,
-  Instagram,
   Send,
   MessageCircle,
 } from 'lucide-react';
@@ -32,6 +30,7 @@ import { useProducts } from '../api/queries';
 import { Product } from '../types';
 import QuickViewModal from '../components/QuickViewModal';
 import ProductCard from '../components/ProductCard';
+import { STORE } from '../components/landing/landingData';
 import { toast } from 'sonner';
 import { BLOG_POSTS } from '../data/blogData';
 
@@ -51,15 +50,18 @@ const HomePage: React.FC = () => {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [isQuickViewOpen, setIsQuickViewOpen] = useState(false);
   const [newsletterEmail, setNewsletterEmail] = useState('');
+  const [newsletterConsent, setNewsletterConsent] = useState(false);
 
   const handleNewsletterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newsletterConsent) {
+      toast.error('Please tick the email consent checkbox first.');
+      return;
+    }
     if (newsletterEmail.trim()) {
-      toast.success('🎉 Welcome! Use code STUDENT10 for 10% OFF your order.', {
-        description: 'Coupon code STUDENT10 has been verified.',
-        duration: 6000,
-      });
+      toast.success('Subscribed to restock updates. Use code STUDENT10 anytime on NCERT & VGS items.');
       setNewsletterEmail('');
+      setNewsletterConsent(false);
     }
   };
 
@@ -69,47 +71,50 @@ const HomePage: React.FC = () => {
   };
 
   const bestSellers = products.filter((p) => p.rating >= 4.8);
+  const categoryCountMap = products.reduce<Record<string, number>>((acc, p) => {
+    acc[p.category] = (acc[p.category] || 0) + 1;
+    return acc;
+  }, {});
+  const categoryTotal = Object.keys(categoryCountMap).length || 8;
 
   const categoriesList = [
-    { name: 'Textbooks', icon: BookOpen, count: '1,200+ Books', route: '/books?category=Textbooks', color: '#0A3D91', bg: '#EAF3FF' },
-    { name: 'Notebooks & Registers', icon: BookMarked, count: '300+ Varieties', route: '/books?category=Notebooks', color: '#6B4C13', bg: '#FFF8E7' },
-    { name: 'School Supplies', icon: PenTool, count: '500+ Items', route: '/books?category=School Supplies', color: '#2D5016', bg: '#F0F7EC' },
-    { name: 'Engineering Materials', icon: FileText, count: '800+ Books', route: '/books?category=Engineering Materials', color: '#3B1F7A', bg: '#F3EFFD' },
-    { name: 'Question Banks', icon: Sparkles, count: 'SSC · Inter · Degree', route: '/books?category=Question Banks', color: '#174B4B', bg: '#EBF8F8' },
-    { name: 'Competitive Exams', icon: Trophy, count: '900+ Titles', route: '/books?category=Competitive Exam Books', color: '#7A1F1F', bg: '#FDF0F0' },
-    { name: 'School Bags', icon: Backpack, count: '150+ Designs', route: '/books?category=School Bags', color: '#1A4455', bg: '#EAF4FA' },
-    { name: 'College Bags', icon: Briefcase, count: '100+ Styles', route: '/books?category=College Bags', color: '#4A1A5A', bg: '#F5EDF9' },
+    { name: 'Textbooks', icon: BookOpen, count: `${categoryCountMap['Textbooks'] ?? 0} in catalog`, route: '/books?category=Textbooks', color: '#0A3D91', bg: '#EAF3FF' },
+    { name: 'Notebooks & Registers', icon: BookMarked, count: `${categoryCountMap['Notebooks'] ?? 0} in catalog`, route: '/books?category=Notebooks', color: '#6B4C13', bg: '#FFF8E7' },
+    { name: 'School Supplies', icon: PenTool, count: `${categoryCountMap['School Supplies'] ?? 0} in catalog`, route: '/books?category=School Supplies', color: '#2D5016', bg: '#F0F7EC' },
+    { name: 'Engineering Materials', icon: FileText, count: `${categoryCountMap['Engineering Materials'] ?? 0} in catalog`, route: '/books?category=Engineering Materials', color: '#3B1F7A', bg: '#F3EFFD' },
+    { name: 'Question Banks', icon: Sparkles, count: `${categoryCountMap['Question Banks'] ?? 0} in catalog`, route: '/books?category=Question Banks', color: '#174B4B', bg: '#EBF8F8' },
+    { name: 'Competitive Exams', icon: Trophy, count: `${categoryCountMap['Competitive Exam Books'] ?? 0} in catalog`, route: '/books?category=Competitive Exam Books', color: '#7A1F1F', bg: '#FDF0F0' },
+    { name: 'School Bags', icon: Backpack, count: `${categoryCountMap['School Bags'] ?? 0} in catalog`, route: '/books?category=School Bags', color: '#1A4455', bg: '#EAF4FA' },
+    { name: 'College Bags', icon: Briefcase, count: `${categoryCountMap['College Bags'] ?? 0} in catalog`, route: '/books?category=College Bags', color: '#4A1A5A', bg: '#F5EDF9' },
   ];
 
   const advantages = [
-    { title: 'Competitive Pricing', desc: 'Better discounts on bulk school books, guides, and registers. No hidden charges.' },
-    { title: 'Latest Semester Materials', desc: 'Direct stock aligned with university schedules for engineering and humanities.' },
-    { title: 'Official VGS Distributor', desc: 'Regional distributor of VGS Publishing syllabus guides for SSC Board aspirants.' },
-    { title: 'Trusted by Kamareddy', desc: 'Highly recommended by schools, teachers, and parents across the district.' },
-    { title: 'Direct Local Support', desc: 'Speak to the shop owner directly for recommendations or custom bulk orders.' },
-    { title: 'Instant Availability', desc: 'Get exam books and notebooks immediately when competitive notifications drop.' },
+    { title: 'Transparent Pricing', desc: 'Listed prices include GST with zero platform or convenience fees. Store pickup is free.' },
+    { title: 'Curriculum-Aligned Stock', desc: 'NCERT, State Board, engineering references, and university semester guides checked in store.' },
+    { title: 'VGS & Exam Guides', desc: 'SSC board model papers, TSPSC study manuals, and quantitative aptitude references.' },
+    { title: 'Kamareddy Store Pickup', desc: 'Reserve online and collect in person on Station Road with a 4-digit pickup code.' },
+    { title: 'Direct Local Support', desc: 'Call or WhatsApp our shop counter directly to verify editions before ordering.' },
+    { title: 'Clear 7-Day Returns', desc: 'Easy 7-day replacement or refund for misprinted, damaged, or wrong editions.' },
   ];
 
-  const reviews = [
+  const storeStandards = [
     {
-      text: "I bought all the NCERT physics and mathematics textbooks here, alongside VGS Class 10 books for my children. The prices are better than any website and everything is always in stock.",
-      name: "Ramesh K.",
-      role: "Parent · Kamareddy",
+      title: 'Browse & Add to Cart Without Sign-In',
+      desc: 'Explore every textbook, notebook, and backpack freely — sign in only when you are ready to proceed to buy.',
+      linkTo: '/books',
+      linkLabel: 'Browse catalog',
     },
     {
-      text: "Sri Thirumala Store has been my primary reference source for TS PSC exam guides. The owners are quick to stock new board releases as soon as vacancies are announced.",
-      name: "Swapna G.",
-      role: "TSPSC Group-IV Aspirant",
+      title: 'Zero Hidden Fees',
+      desc: 'Free Store Pickup on Station Road. Home delivery in Kamareddy is ₹40 under ₹500 and free over ₹500.',
+      linkTo: '/terms',
+      linkLabel: 'Pricing & terms',
     },
     {
-      text: "I purchase Classmate book bundles and geometry instruments here every term. The direct pickup option makes it so much more convenient than ordering online.",
-      name: "Anil Kumar P.",
-      role: "School Teacher · Kamareddy",
-    },
-    {
-      text: "Best place in Kamareddy for engineering books. Dr. B.S. Grewal, R.S. Aggarwal — everything is available. I don't need to order from outside the city anymore.",
-      name: "Venkat R.",
-      role: "B.Tech Student · Nizamabad",
+      title: 'Privacy & 7-Day Returns',
+      desc: 'No ad trackers, full account deletion anytime, and straightforward 7-day replacements for defective editions.',
+      linkTo: '/refund-policy',
+      linkLabel: 'Refund policy',
     },
   ];
 
@@ -150,9 +155,9 @@ const HomePage: React.FC = () => {
 
               <motion.p
                 variants={fadeUp}
-                className="text-slate-600 text-base font-medium leading-relaxed max-w-md"
+                className="text-slate-700 text-base font-medium leading-relaxed max-w-md"
               >
-                Kamareddy's most trusted destination for textbooks, stationery, question banks, engineering references, and school bags — serving students since years.
+                Academic textbooks, stationery, question banks, engineering references, and student backpacks in Kamareddy — reserve online for free counter pickup or local delivery.
               </motion.p>
 
               <motion.div variants={fadeUp} className="flex flex-wrap gap-3 pt-2">
@@ -161,7 +166,7 @@ const HomePage: React.FC = () => {
                   className="inline-flex items-center gap-2 bg-store-primary hover:bg-store-primary-dark text-white px-6 py-3.5 rounded-lg font-bold text-sm transition-all duration-200 shadow-md hover:shadow-lg"
                 >
                   Browse Catalog
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
                 <Link
                   to="/contact"
@@ -174,19 +179,19 @@ const HomePage: React.FC = () => {
               {/* Micro Info Bar */}
               <motion.div
                 variants={fadeUp}
-                className="pt-8 mt-2 border-t border-slate-100 grid grid-cols-3 gap-4 text-left"
+                className="pt-8 mt-2 border-t border-slate-200 grid grid-cols-3 gap-4 text-left"
               >
                 <div>
-                  <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Products</p>
-                  <p className="text-xl font-black text-store-primary mt-0.5">3,500+</p>
+                  <p className="text-xs text-slate-600 font-bold uppercase tracking-wider">Catalog</p>
+                  <p className="text-xl font-black text-store-primary mt-0.5">{products.length || 11} Items</p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Categories</p>
-                  <p className="text-xl font-black text-store-primary mt-0.5">12</p>
+                  <p className="text-xs text-slate-600 font-bold uppercase tracking-wider">Categories</p>
+                  <p className="text-xl font-black text-store-primary mt-0.5">{categoryTotal}</p>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Pickup</p>
-                  <p className="text-xl font-black text-store-primary mt-0.5">Same Day</p>
+                  <p className="text-xs text-slate-600 font-bold uppercase tracking-wider">Pickup</p>
+                  <p className="text-xl font-black text-store-primary mt-0.5">Free Counter</p>
                 </div>
               </motion.div>
             </motion.div>
@@ -197,38 +202,38 @@ const HomePage: React.FC = () => {
             {/* Large background image */}
             <div className="absolute inset-0">
               <img
-                src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=900&auto=format&fit=crop&q=80"
-                alt="Bookstore shelves"
-                className="w-full h-full object-cover opacity-30"
+                src="/images/products/engineering-maths.jpg"
+                alt="Engineering mathematics and academic textbooks"
+                className="w-full h-full object-cover opacity-20"
               />
-              <div className="absolute inset-0 bg-gradient-to-br from-[#EAF3FF]/80 to-[#CFE3FF]/60"></div>
+              <div className="absolute inset-0 bg-gradient-to-br from-[#EAF3FF]/85 to-[#CFE3FF]/70"></div>
             </div>
 
             {/* Content overlay - editorial grid */}
             <div className="relative z-10 p-5 sm:p-10 lg:p-12 flex flex-col justify-between w-full">
 
               <div className="grid grid-cols-2 gap-3 sm:gap-4">
-                <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-white/60 shadow-sm">
-                  <span className="text-[9px] font-black text-store-primary uppercase tracking-widest block mb-2">📚 Just In</span>
-                  <p className="text-xs font-bold text-slate-800 leading-snug">TSPSC Group-IV<br />2024 Study Guide</p>
-                  <p className="text-[10px] text-slate-500 mt-1">Vijeta Publications</p>
+                <div className="bg-white/90 backdrop-blur-sm rounded-xl p-4 border border-white/60 shadow-sm">
+                  <span className="text-xs font-bold text-store-primary uppercase tracking-wider block mb-1.5">Exam Prep</span>
+                  <p className="text-xs font-bold text-slate-800 leading-snug">TSPSC Group-IV<br />Study Guide</p>
+                  <p className="text-xs text-slate-600 mt-1">Vijeta Publications</p>
                 </div>
                 <div className="bg-store-primary rounded-xl p-4 border border-store-primary-dark shadow-sm">
-                  <span className="text-[9px] font-black text-white/90 uppercase tracking-widest block mb-2">⭐ Bestseller</span>
+                  <span className="text-xs font-bold text-white/95 uppercase tracking-wider block mb-1.5">Popular</span>
                   <p className="text-xs font-bold text-white leading-snug">RS Aggarwal<br />Quantitative Aptitude</p>
-                  <p className="text-[10px] text-white/85 mt-1">₹590 · In Stock</p>
+                  <p className="text-xs text-white/90 mt-1">₹590 · Inclusive of GST</p>
                 </div>
               </div>
 
-              <div className="my-5 sm:my-6 rounded-2xl overflow-hidden shadow-xl border-4 border-white/70 relative h-52 sm:h-[260px]">
+              <div className="my-5 sm:my-6 rounded-2xl overflow-hidden shadow-xl border-4 border-white/80 relative h-52 sm:h-[260px]">
                 <img
-                  src="https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=700&auto=format&fit=crop&q=75"
-                  alt="Inside Sri Thirumala store bookshelves"
+                  src="/images/products/ncert-physics-12.jpg"
+                  alt="NCERT Physics Class 12 textbook volumes available at Sri Thirumala"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-store-charcoal/80 to-transparent flex items-end p-5">
+                <div className="absolute inset-0 bg-gradient-to-t from-store-charcoal/85 to-transparent flex items-end p-5">
                   <div>
-                    <p className="text-[9px] text-store-coral font-black uppercase tracking-widest">Sri Thirumala General Store</p>
+                    <p className="text-xs text-store-coral font-bold uppercase tracking-wider">{STORE.legalName}</p>
                     <h3 className="text-white font-bold text-base leading-tight mt-1">Station Road, Kamareddy</h3>
                   </div>
                 </div>
@@ -236,22 +241,22 @@ const HomePage: React.FC = () => {
 
               {/* Bottom: store quick stats */}
               <div className="flex items-center gap-3">
-                <div className="bg-white/85 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/50 flex items-center gap-2.5 flex-1">
+                <div className="bg-white/90 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/50 flex items-center gap-2.5 flex-1">
                   <div className="bg-[#D4AF37]/20 p-1.5 rounded-lg">
-                    <Star className="w-4 h-4 text-store-primary fill-store-primary" />
+                    <Clock className="w-4 h-4 text-store-primary" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-[9px] text-slate-500 font-bold">Rating</p>
-                    <p className="text-sm font-black text-slate-900">4.9 / 5.0</p>
+                    <p className="text-xs text-slate-600 font-semibold">Pickup</p>
+                    <p className="text-sm font-bold text-slate-900">Free In-Store</p>
                   </div>
                 </div>
-                <div className="bg-white/85 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/50 flex items-center gap-2.5 flex-1">
+                <div className="bg-white/90 backdrop-blur-sm rounded-xl px-4 py-3 border border-white/50 flex items-center gap-2.5 flex-1">
                   <div className="bg-emerald-100 p-1.5 rounded-lg">
-                    <BadgeCheck className="w-4 h-4 text-emerald-600" />
+                    <BadgeCheck className="w-4 h-4 text-emerald-700" aria-hidden="true" />
                   </div>
                   <div>
-                    <p className="text-[9px] text-slate-500 font-bold">Verified</p>
-                    <p className="text-sm font-black text-slate-900">100% Original</p>
+                    <p className="text-xs text-slate-600 font-semibold">Payments</p>
+                    <p className="text-sm font-bold text-slate-900">Cash &amp; UPI</p>
                   </div>
                 </div>
               </div>
@@ -301,9 +306,9 @@ const HomePage: React.FC = () => {
                   <cat.icon className="w-4.5 h-4.5" style={{ color: cat.color }} />
                 </div>
                 <h3 className="font-bold text-slate-800 group-hover:text-store-primary text-sm leading-snug transition-colors">{cat.name}</h3>
-                <p className="text-[10px] text-slate-400 font-bold mt-1">{cat.count}</p>
-                <div className="flex items-center gap-1 mt-auto pt-3 text-[10px] font-black text-slate-400 group-hover:text-store-primary transition-colors">
-                  Explore <ArrowRight className="w-3 h-3" />
+                <p className="text-xs text-slate-600 font-semibold mt-1">{cat.count}</p>
+                <div className="flex items-center gap-1 mt-auto pt-3 text-xs font-bold text-slate-600 group-hover:text-store-primary transition-colors">
+                  Explore <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </div>
               </Link>
             ))}
@@ -414,7 +419,7 @@ const HomePage: React.FC = () => {
                   Get Directions
                 </Link>
                 <a
-                  href="https://wa.me/918897766640"
+                  href={STORE.whatsappHref}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 bg-[#128C7E] hover:bg-[#075E54] text-white font-black text-xs px-5 py-2.5 rounded-lg transition"
@@ -466,14 +471,14 @@ const HomePage: React.FC = () => {
             {/* Tall image — left */}
             <div className="relative rounded-2xl overflow-hidden group h-56 sm:h-72 lg:h-[380px]">
               <img
-                src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=600&auto=format&fit=crop&q=75"
-                alt="Bookstore shelves full of textbooks"
+                src="/images/products/ncert-maths-10.jpg"
+                alt="NCERT Class 10 Mathematics textbook on display"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-600"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-6">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex items-end p-6">
                 <div>
-                  <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Textbook Section</span>
-                  <p className="text-white text-sm font-bold mt-0.5">1,200+ titles available</p>
+                  <span className="text-xs font-bold text-store-coral uppercase tracking-wider">Textbooks</span>
+                  <p className="text-white text-sm font-bold mt-0.5">NCERT &amp; State Board editions</p>
                 </div>
               </div>
             </div>
@@ -482,22 +487,22 @@ const HomePage: React.FC = () => {
             <div className="flex flex-col gap-4">
               <div className="relative rounded-2xl overflow-hidden group flex-1 h-44 sm:h-[175px]">
                 <img
-                  src="https://images.unsplash.com/photo-1456735190827-d1262f71b873?w=600&auto=format&fit=crop&q=75"
-                  alt="Stationery displays and racks"
+                  src="/images/products/maped-geometry-box.jpg"
+                  alt="Maped geometry instrument box and stationery"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-600"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent flex items-end p-4">
-                  <p className="text-white text-xs font-bold">Stationery Aisle</p>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/65 to-transparent flex items-end p-4">
+                  <p className="text-white text-xs font-bold">School Supplies &amp; Geometry</p>
                 </div>
               </div>
               <div className="relative rounded-2xl overflow-hidden group flex-1 h-44 sm:h-[185px]">
                 <img
-                  src="https://images.unsplash.com/photo-1531346878377-a5be20888e57?w=600&auto=format&fit=crop&q=75"
-                  alt="Notebook and register stacks"
+                  src="/images/products/practical-register.jpg"
+                  alt="Hardbound student practical laboratory register"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-600"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent flex items-end p-4">
-                  <p className="text-white text-xs font-bold">Notebooks & Registers</p>
+                <div className="absolute inset-0 bg-gradient-to-t from-black/65 to-transparent flex items-end p-4">
+                  <p className="text-white text-xs font-bold">Notebooks &amp; Registers</p>
                 </div>
               </div>
             </div>
@@ -506,23 +511,23 @@ const HomePage: React.FC = () => {
             <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
               <div className="relative rounded-2xl overflow-hidden group h-48 sm:h-[240px]">
                 <img
-                  src="https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&auto=format&fit=crop&q=75"
-                  alt="School and college bag collection"
+                  src="/images/products/skybags-school-backpack.jpg"
+                  alt="Skybags student school backpack"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-600"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-5">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent flex items-end p-5">
                   <div>
-                    <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Bags Collection</span>
-                    <p className="text-white text-sm font-bold mt-0.5">250+ bags in stock</p>
+                    <span className="text-xs font-bold text-store-coral uppercase tracking-wider">Bags Collection</span>
+                    <p className="text-white text-sm font-bold mt-0.5">School &amp; College Backpacks</p>
                   </div>
                 </div>
               </div>
               {/* Info card */}
               <div className="bg-store-charcoal rounded-2xl p-5 flex flex-col justify-between flex-1">
                 <div>
-                  <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Daily Hours</span>
-                  <p className="text-white font-bold text-base mt-1.5">9:00 AM — 9:00 PM</p>
-                  <p className="text-white/65 text-[10px] mt-0.5">Open all days, year-round</p>
+                  <span className="text-xs font-bold text-store-coral uppercase tracking-wider">Daily Hours</span>
+                  <p className="text-white font-bold text-base mt-1.5">{STORE.hours}</p>
+                  <p className="text-white/80 text-xs mt-0.5">{STORE.address}</p>
                 </div>
                 <Link
                   to="/contact"
@@ -589,58 +594,37 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* ═══════════════════════════════════════════════════
-          SECTION 7 — CUSTOMER TESTIMONIALS
+          SECTION 7 — STORE STANDARDS & POLICIES
       ═══════════════════════════════════════════════════ */}
       <section className="py-16 px-5 sm:px-8 bg-store-accent border-b border-slate-200/60">
         <div className="max-w-screen-xl mx-auto">
 
           <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-10 gap-4">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-store-primary block mb-2">Customer Reviews</span>
-              <h2 className="text-2xl sm:text-3xl font-black text-store-primary">Trusted by Parents & Students</h2>
+              <span className="text-xs font-bold uppercase tracking-[0.16em] text-store-primary block mb-2">Customer Commitments</span>
+              <h2 className="text-2xl sm:text-3xl font-black text-store-charcoal font-serif">Clear Policies, Honest Pricing</h2>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="flex">
-                {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 text-store-primary fill-store-primary" />
-                ))}
-              </div>
-              <span className="text-sm font-black text-slate-700">4.9 avg rating</span>
-            </div>
+            <Link to="/privacy" className="text-xs font-bold text-store-primary underline-offset-4 hover:underline shrink-0">
+              Read all policies
+            </Link>
           </div>
 
-          <Swiper
-            modules={[Autoplay, Pagination]}
-            spaceBetween={16}
-            slidesPerView={1}
-            pagination={{ clickable: true }}
-            autoplay={{ delay: 5500, disableOnInteraction: false }}
-            breakpoints={{
-              640: { slidesPerView: 1.5 },
-              900: { slidesPerView: 2.2 },
-              1200: { slidesPerView: 3 },
-            }}
-            className="pb-10"
-          >
-            {reviews.map((review, idx) => (
-              <SwiperSlide key={idx}>
-                <div className="bg-white border border-slate-200 rounded-xl p-6 text-left h-full flex flex-col justify-between">
-                  <div>
-                    <div className="flex mb-4">
-                      {[...Array(5)].map((_, i) => (
-                        <Star key={i} className="w-3.5 h-3.5 text-store-primary fill-store-primary" />
-                      ))}
-                    </div>
-                    <p className="text-slate-700 text-sm leading-relaxed italic">"{review.text}"</p>
-                  </div>
-                  <div className="mt-5 pt-4 border-t border-slate-100">
-                    <h4 className="text-xs font-black text-slate-900">{review.name}</h4>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mt-0.5">{review.role}</p>
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {storeStandards.map((item) => (
+              <div key={item.title} className="bg-white border border-slate-200 rounded-xl p-6 text-left flex flex-col justify-between">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">{item.title}</h3>
+                  <p className="text-slate-700 text-sm leading-relaxed mt-2">{item.desc}</p>
                 </div>
-              </SwiperSlide>
+                <Link
+                  to={item.linkTo}
+                  className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-store-primary hover:underline underline-offset-4"
+                >
+                  {item.linkLabel} <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </Link>
+              </div>
             ))}
-          </Swiper>
+          </div>
 
         </div>
       </section>
@@ -686,7 +670,7 @@ const HomePage: React.FC = () => {
                   </div>
 
                   <div className="p-6 space-y-2.5">
-                    <div className="text-[11px] text-slate-400 font-bold flex items-center gap-2">
+                    <div className="text-xs text-slate-600 font-bold flex items-center gap-2">
                       <span>{post.publishedAt}</span>
                       <span>•</span>
                       <span>{post.readTime}</span>
@@ -720,95 +704,64 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* ═══════════════════════════════════════════════════
-          SECTION 9 — SOCIAL MEDIA COMMUNITY INTEGRATION
+          SECTION 9 — CATALOG HIGHLIGHTS & DIRECT CHANNELS
       ═══════════════════════════════════════════════════ */}
       <section className="py-16 px-5 sm:px-8 bg-store-accent border-b border-slate-200/60">
         <div className="max-w-screen-xl mx-auto">
-          
+
           <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
-            <span className="text-[10px] font-black uppercase tracking-[0.2em] text-store-primary block">Social Community</span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 font-serif">Tag #SriThirumalaBooks on Instagram</h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
-              Join thousands of students and teachers across Kamareddy sharing unboxings, study flatlays, and exam prep milestones.
+            <span className="text-xs font-bold uppercase tracking-[0.16em] text-store-primary block">In-Store Highlights</span>
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 font-serif">Featured Supplies &amp; Direct Support</h2>
+            <p className="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+              Stocked locally at {STORE.address}. Message our store counter directly on WhatsApp to confirm editions or quantities.
             </p>
           </div>
 
-          {/* Social Showcase Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
-            <div className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
+            <Link to="/book/nb-1" className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
               <img
                 src="/images/products/classmate-notebooks.jpg"
-                alt="Classmate notebook bundle study setup"
+                alt="Classmate single-line 200-page notebooks pack of 6"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 text-white text-xs">
-                <div>
-                  <span className="font-bold flex items-center gap-1"><Instagram className="w-3.5 h-3.5" /> @kamareddy_aspirant</span>
-                  <p className="text-[10px] text-slate-200 mt-0.5">Fresh registers ready for term revision!</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
+            </Link>
+            <Link to="/book/tb-1" className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
               <img
                 src="/images/products/ncert-physics-12.jpg"
-                alt="NCERT textbook study desk"
+                alt="NCERT Physics Class 12 Part 1 and 2 textbooks"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 text-white text-xs">
-                <div>
-                  <span className="font-bold flex items-center gap-1"><Instagram className="w-3.5 h-3.5" /> @physics_topper</span>
-                  <p className="text-[10px] text-slate-200 mt-0.5">Got the latest rationalised syllabus edition.</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
+            </Link>
+            <Link to="/book/qb-1" className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
               <img
                 src="/images/products/vgs-ssc-science.jpg"
-                alt="VGS SSC model papers study session"
+                alt="VGS SSC Class 10 Science question bank"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 text-white text-xs">
-                <div>
-                  <span className="font-bold flex items-center gap-1"><Instagram className="w-3.5 h-3.5" /> @ssc_batch25</span>
-                  <p className="text-[10px] text-slate-200 mt-0.5">Solving chapter-wise VGS question banks!</p>
-                </div>
-              </div>
-            </div>
-
-            <div className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
+            </Link>
+            <Link to="/book/bag-2" className="relative rounded-2xl overflow-hidden group aspect-square bg-slate-200">
               <img
                 src="/images/products/wildcraft-college-backpack.jpg"
-                alt="Student backpack collection"
+                alt="Wildcraft Unisex Laptop College Backpack"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end p-4 text-white text-xs">
-                <div>
-                  <span className="font-bold flex items-center gap-1"><Instagram className="w-3.5 h-3.5" /> @campus_gear</span>
-                  <p className="text-[10px] text-slate-200 mt-0.5">Double-strap backpack for college.</p>
-                </div>
-              </div>
-            </div>
+            </Link>
           </div>
 
-          {/* Social Action Channels */}
           <div className="flex flex-wrap items-center justify-center gap-4">
-            <a
-              href="https://instagram.com"
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-pink-600 to-purple-600 text-white text-xs font-bold rounded-xl shadow-xs hover:opacity-95 transition"
+            <Link
+              to="/contact"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-store-charcoal text-white text-xs font-bold rounded-xl shadow-xs hover:bg-slate-800 transition"
             >
-              <Instagram className="w-4 h-4" /> Follow @srithirumalabooks
-            </a>
+              Visit Station Road Store
+            </Link>
             <a
-              href="https://wa.me/919949886640?text=Hi%2C%20please%20add%20me%20to%20the%20Sri%20Thirumala%20Student%20Updates%20broadcast"
+              href={STORE.whatsappHref}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#128C7E] hover:bg-[#075E54] text-white text-xs font-bold rounded-xl shadow-xs transition"
             >
-              <MessageCircle className="w-4 h-4" /> Join WhatsApp Student Updates
+              <MessageCircle className="w-4 h-4" aria-hidden="true" /> Ask Stock on WhatsApp
             </a>
           </div>
 
@@ -816,41 +769,53 @@ const HomePage: React.FC = () => {
       </section>
 
       {/* ═══════════════════════════════════════════════════
-          SECTION 10 — PROMINENT NEWSLETTER CTA BANNER
+          SECTION 10 — STUDENT COUPON & OPTIONAL UPDATES
       ═══════════════════════════════════════════════════ */}
       <section className="py-14 px-5 sm:px-8 bg-white border-b border-slate-200/60">
         <div className="max-w-screen-xl mx-auto">
-          <div className="bg-gradient-to-br from-store-charcoal to-slate-900 rounded-3xl p-8 sm:p-14 text-white relative overflow-hidden shadow-xl">
-            
-            {/* Background ambient glow */}
-            <div className="absolute top-0 right-0 w-96 h-96 bg-store-primary/20 rounded-full blur-3xl pointer-events-none"></div>
-
+          <div className="bg-gradient-to-br from-store-charcoal to-slate-900 rounded-3xl p-6 sm:p-14 text-white relative overflow-hidden shadow-xl">
             <div className="relative z-10 max-w-2xl space-y-4">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-white/10 text-store-primary border border-white/10">
-                <Sparkles className="w-3.5 h-3.5" /> Student Privilege Circle
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-store-coral border border-white/15">
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Code: STUDENT10 (10% Off)
               </span>
               <h2 className="text-2xl sm:text-4xl font-black font-serif leading-tight">
-                Unlock 10% OFF Your Next Academic Book Order
+                Use Code STUDENT10 Anytime at Checkout
               </h2>
-              <p className="text-slate-300 text-xs sm:text-sm font-medium leading-relaxed">
-                Sign up for instant notifications when new semester question banks, competitive test syllabus releases, and school stationery supplies arrive at Station Road.
+              <p className="text-slate-200 text-xs sm:text-sm font-medium leading-relaxed">
+                No email signup is required to use STUDENT10. Optionally subscribe below if you want restock notifications for new semester guides (unsubscribe anytime).
               </p>
 
-              <form onSubmit={handleNewsletterSubmit} className="pt-2 flex flex-col sm:flex-row gap-3 max-w-md">
-                <input
-                  type="email"
-                  required
-                  placeholder="Enter your student / parent email..."
-                  value={newsletterEmail}
-                  onChange={(e) => setNewsletterEmail(e.target.value)}
-                  className="px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-xs text-white placeholder:text-slate-400 focus:outline-none focus:bg-white/20 focus:border-store-primary flex-1"
-                />
-                <button
-                  type="submit"
-                  className="px-6 py-3 bg-store-primary hover:bg-store-primary-dark text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 shrink-0"
-                >
-                  <Send className="w-3.5 h-3.5" /> Get 10% Voucher
-                </button>
+              <form onSubmit={handleNewsletterSubmit} className="pt-2 space-y-3 max-w-md">
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <label htmlFor="homepage-updates-email" className="sr-only">Email address for restock updates</label>
+                  <input
+                    id="homepage-updates-email"
+                    type="email"
+                    required
+                    placeholder="Enter your email (optional)..."
+                    value={newsletterEmail}
+                    onChange={(e) => setNewsletterEmail(e.target.value)}
+                    className="px-4 py-3 bg-white/10 border border-white/25 rounded-xl text-sm text-white placeholder:text-slate-300 focus:outline-none focus:bg-white/20 focus:border-store-coral flex-1"
+                  />
+                  <button
+                    type="submit"
+                    className="px-6 py-3 bg-store-primary hover:bg-store-primary-dark text-white text-xs font-bold rounded-xl shadow-md transition flex items-center justify-center gap-2 shrink-0"
+                  >
+                    <Send className="w-3.5 h-3.5" aria-hidden="true" /> Subscribe
+                  </button>
+                </div>
+                <label className="flex cursor-pointer items-start gap-2 text-xs text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={newsletterConsent}
+                    onChange={(e) => setNewsletterConsent(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-store-coral"
+                  />
+                  <span>
+                    I consent to receive occasional restock emails under the{' '}
+                    <Link to="/privacy" className="underline underline-offset-2 text-white">Privacy Policy</Link> (unsubscribe anytime).
+                  </span>
+                </label>
               </form>
             </div>
 

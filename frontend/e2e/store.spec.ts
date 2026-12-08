@@ -11,6 +11,8 @@ async function registerOnLoginPage(page: import('@playwright/test').Page, name: 
   await page.getByLabel(/full name/i).fill(name);
   await page.getByLabel(/email address/i).fill(uniqueEmail);
   await page.getByLabel(/^password/i).fill('QaPass@123');
+  await page.getByLabel(/18 years old/i).check();
+  await page.getByLabel(/i agree to the/i).check();
   await page.getByRole('button', { name: /create account/i }).click();
 }
 
@@ -162,10 +164,10 @@ test.describe('3. Checkout & Local Delivery Validation (COD Only)', () => {
 
     await page.getByLabel(/full name/i).fill('QA COD Buyer');
     await page.getByLabel(/mobile number/i).fill('9876543210');
-    await page.getByLabel(/address or landmark|delivery address/i).fill('H.No 4-2-11, Near Bus Stand, Kamareddy');
-    await page.getByLabel(/pincode/i).fill('503111');
     await page.locator('label', { hasText: 'Store pickup' }).click();
+    await page.getByLabel(/pickup note|delivery address/i).fill('H.No 4-2-11, Near Bus Stand, Kamareddy');
     await page.getByText('Cash', { exact: true }).click();
+    await page.getByLabel(/i agree to the/i).check();
 
     const [orderResponse] = await Promise.all([
       page.waitForResponse((res) => res.url().includes('/api/orders') && res.request().method() === 'POST'),
@@ -183,13 +185,8 @@ test.describe('3. Checkout & Local Delivery Validation (COD Only)', () => {
 
 test.describe('4. Inventory & Order State Sync', () => {
   test('COD order deducts stock, appears in user account, and verifies in admin dashboard', async ({ page, request }) => {
-    const uniqueEmail = `qa.${Date.now()}@example.com`;
     await page.goto('/login');
-    await page.getByRole('tab', { name: /create account/i }).click();
-    await page.getByLabel(/full name/i).fill('QA Sync Student');
-    await page.getByLabel(/email address/i).fill(uniqueEmail);
-    await page.getByLabel(/^password/i).fill('QaPass@123');
-    await page.getByRole('button', { name: /create account/i }).click();
+    await registerOnLoginPage(page, 'QA Sync Student');
     await expect(page).toHaveURL(/\/account/);
 
     const beforeProd = await (await request.get(`${API_URL}/products/tb-1`)).json();
@@ -201,9 +198,9 @@ test.describe('4. Inventory & Order State Sync', () => {
     await page.goto('/checkout');
 
     await page.getByLabel(/mobile number/i).fill('9876543210');
-    await page.getByLabel(/address or landmark|delivery address/i).fill('College Road, Kamareddy');
-    await page.getByLabel(/pincode/i).fill('503111');
+    await page.getByLabel(/pickup note|delivery address/i).fill('College Road, Kamareddy');
     await page.getByText('Cash', { exact: true }).click();
+    await page.getByLabel(/i agree to the/i).check();
 
     const [orderRes] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/orders') && r.request().method() === 'POST'),
@@ -315,8 +312,8 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
 
     await page.getByLabel(/full name/i).fill(`QA XSS ${xssPayload}`);
     await page.getByLabel(/mobile number/i).fill('9876543210');
-    await page.getByLabel(/address or landmark|delivery address/i).fill(`Station Road ${xssPayload}`);
-    await page.getByLabel(/pincode/i).fill('503111');
+    await page.getByLabel(/pickup note|delivery address/i).fill(`Station Road ${xssPayload}`);
+    await page.getByLabel(/i agree to the/i).check();
     await page.getByRole('button', { name: /place order/i }).click();
 
     await expect(page.getByRole('heading', { name: /Thank you/i })).toBeVisible();
@@ -368,5 +365,34 @@ test.describe('6. Mobile Responsiveness, Immediate Browse & Amazon-Style Checkou
     await expect(page.getByRole('separator')).toBeVisible();
     await registerOnLoginPage(page, 'QA Mobile Buyer');
     await expect(page).toHaveURL(/\/checkout/);
+  });
+});
+
+test.describe('7. Legal Policies, Cookie Consent & Data Deletion', () => {
+  test('renders cookie banner, policy pages, and allows account deletion', async ({ page }) => {
+    await page.goto('/home');
+    const cookieRegion = page.getByRole('region', { name: /cookie and storage preferences/i });
+    await expect(cookieRegion).toBeVisible();
+    await cookieRegion.getByRole('button', { name: /essential only/i }).click();
+    await expect(cookieRegion).toBeHidden();
+
+    for (const [path, title] of [
+      ['/privacy', /Privacy Policy/i],
+      ['/terms', /Terms of Service/i],
+      ['/refund-policy', /Refund & Return Policy/i],
+      ['/cookie-policy', /Cookie & Storage Policy/i],
+    ] as const) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    }
+
+    // Account self-deletion flow
+    await page.goto('/login');
+    await registerOnLoginPage(page, 'QA Delete Buyer');
+    await expect(page).toHaveURL(/\/account/);
+    await page.getByRole('tab', { name: /account/i }).click();
+    await page.getByRole('button', { name: /delete my account/i }).click();
+    await page.getByRole('button', { name: /confirm deletion/i }).click();
+    await expect(page.getByText(/Sign in to sync your orders/i)).toBeVisible();
   });
 });
