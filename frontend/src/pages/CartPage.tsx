@@ -174,11 +174,11 @@ const CartPage: React.FC = () => {
             </dl>
 
             <Link to="/checkout" className={buttonClasses('primary', 'lg', true, 'mt-6')}>
-              {isCustomerAuthenticated() ? 'Checkout' : 'Sign in to checkout'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              Proceed to buy <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             {!isCustomerAuthenticated() && (
               <p className="mt-2 text-center text-[12px] text-store-charcoal-light">
-                Sign in or create an account to place your order.
+                You’ll sign in on the next step to complete your order.
               </p>
             )}
 

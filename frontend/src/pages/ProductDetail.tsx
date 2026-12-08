@@ -7,7 +7,6 @@ import { getUserProfile } from '../config/userAuth';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
-import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import ProductCard, { ProductCover } from '../components/ProductCard';
 import QuickViewModal from '../components/QuickViewModal';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
@@ -29,7 +28,6 @@ const ProductDetail: React.FC = () => {
   const addToCart = useCartStore((s) => s.addToCart);
   const cartItems = useCartStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
-  const requireAuth = useRequireCustomerAuth();
 
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
@@ -90,7 +88,6 @@ const ProductDetail: React.FC = () => {
   const remainingStock = Math.max(0, maxStock - inCartQty);
 
   const handleAddToCart = () => {
-    if (!requireAuth('add items to your cart')) return;
     const added = addToCart(product, quantity);
     if (!added) {
       toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
@@ -103,7 +100,6 @@ const ProductDetail: React.FC = () => {
   };
 
   const handleToggleWishlist = () => {
-    if (!requireAuth('save items to your wishlist')) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };

@@ -11,7 +11,6 @@ import { ProductCover } from './ProductCard';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
-import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { cn } from '../lib/utils';
 
@@ -25,7 +24,6 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   const addToCart = useCartStore((s) => s.addToCart);
   const cartItems = useCartStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
-  const requireAuth = useRequireCustomerAuth();
   const saved = useWishlistStore((s) => (product ? s.items.some((i) => i._id === product._id) : false));
   const [quantity, setQuantity] = useState(1);
 
@@ -44,10 +42,6 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   const remainingStock = Math.max(0, maxStock - inCartQty);
 
   const handleAddToCart = () => {
-    if (!requireAuth('add items to your cart')) {
-      onClose();
-      return;
-    }
     const added = addToCart(product, quantity);
     if (!added) {
       toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
@@ -58,10 +52,6 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   };
 
   const handleToggleWishlist = () => {
-    if (!requireAuth('save items to your wishlist')) {
-      onClose();
-      return;
-    }
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };

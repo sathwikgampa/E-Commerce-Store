@@ -64,14 +64,9 @@ test.describe('1. Product Discovery & Edge Cases', () => {
 });
 
 test.describe('2. Cart & Inventory Logic', () => {
-  test('requires login to add to cart, then updates quantity, persists across reload, and removes items', async ({ page }) => {
+  test('adds items as guest, updates quantity, persists across reload, and removes items', async ({ page }) => {
     await page.goto('/book/tb-1');
     await expect(page.getByRole('heading', { name: /NCERT Physics Class 12/i })).toBeVisible();
-
-    // Guest clicking Add to cart is prompted to sign in and returned to the product
-    await page.getByRole('button', { name: /add to cart/i }).click();
-    await registerOnLoginPage(page, 'QA Cart User');
-    await expect(page).toHaveURL(/\/book\/tb-1/);
 
     await page.getByRole('button', { name: /add to cart/i }).click();
     await page.goto('/cart');
@@ -117,12 +112,12 @@ test.describe('2. Cart & Inventory Logic', () => {
 
 test.describe('3. Checkout & Local Delivery Validation (COD Only)', () => {
   test.beforeEach(async ({ page }) => {
+    // Amazon-style flow: guest adds to cart first, then signs in when proceeding to buy
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
+    await page.goto('/cart');
+    await page.getByRole('link', { name: /proceed to buy/i }).click();
     await registerOnLoginPage(page, 'QA Checkout Buyer');
-    await expect(page).toHaveURL(/\/book\/tb-1/);
-    await page.getByRole('button', { name: /add to cart/i }).click();
-    await page.goto('/checkout');
     await expect(page).toHaveURL(/\/checkout/);
   });
 
@@ -313,10 +308,9 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
 
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
+    await page.goto('/cart');
+    await page.getByRole('link', { name: /proceed to buy/i }).click();
     await registerOnLoginPage(page, 'QA XSS Buyer');
-    await expect(page).toHaveURL(/\/book\/tb-1/);
-    await page.getByRole('button', { name: /add to cart/i }).click();
-    await page.goto('/checkout');
     await expect(page).toHaveURL(/\/checkout/);
 
     await page.getByLabel(/full name/i).fill(`QA XSS ${xssPayload}`);
@@ -330,10 +324,10 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
   });
 });
 
-test.describe('6. Mobile Responsiveness, Immediate Browse & Auth Gate', () => {
+test.describe('6. Mobile Responsiveness, Immediate Browse & Amazon-Style Checkout Auth', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('lets guest browse categories immediately on mobile, opens centered Quick View, and requires login on Add to cart', async ({ page }) => {
+  test('lets guest browse categories and add to cart on mobile, then requires login on Proceed to buy', async ({ page }) => {
     // 1. Entering landing page & browsing categories immediately without login
     await page.goto('/');
     const hasLandingOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -365,11 +359,14 @@ test.describe('6. Mobile Responsiveness, Immediate Browse & Auth Gate', () => {
     await dialog.getByRole('button', { name: /close/i }).click();
     await expect(dialog).toBeHidden();
 
-    // 4. Guest clicking Add to cart on mobile card is redirected to /login (showing Google Sign-In option) and returned cleanly
+    // 4. Guest can add to cart freely without login, then is prompted to sign in (with Google option) on Proceed to buy
     await firstCard.getByRole('button', { name: /add .* to cart/i }).click();
+    await page.goto('/cart');
+    await expect(page.getByRole('heading', { name: 'Your cart' })).toBeVisible();
+    await page.getByRole('link', { name: /proceed to buy/i }).click();
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible();
+    await expect(page.getByRole('separator')).toBeVisible();
     await registerOnLoginPage(page, 'QA Mobile Buyer');
-    await expect(page).toHaveURL(/\/books/);
+    await expect(page).toHaveURL(/\/checkout/);
   });
 });

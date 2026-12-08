@@ -116,7 +116,7 @@ const UserLogin: React.FC = () => {
           {authReason
             ? `Sign in or create an account to ${authReason}.`
             : redirectTo === '/checkout'
-              ? 'Sign in or create an account to continue to checkout and place your order.'
+              ? 'Sign in with Google or your account to complete your purchase.'
               : isLogin
                 ? 'Sign in to see your orders, pickups and saved books.'
                 : 'Save textbooks and keep track of your orders.'}

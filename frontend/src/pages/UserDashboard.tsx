@@ -6,7 +6,6 @@ import useWishlistStore from '../store/wishlistStore';
 import useCartStore from '../store/cartStore';
 import { useOrders } from '../api/queries';
 import { getUserProfile, logoutCustomer } from '../config/userAuth';
-import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import { getSavedOrders } from '../lib/orderHistory';
 import { ProductCover } from '../components/ProductCard';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
@@ -35,7 +34,6 @@ const UserDashboard: React.FC = () => {
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
   const { data: allOrders = [], isLoading: ordersLoading } = useOrders('customer');
   const [profile, setProfile] = useState(() => getUserProfile());
-  const requireAuth = useRequireCustomerAuth();
 
   // Combine server orders for signed-in user with locally saved guest orders
   const myOrders = useMemo(() => {
@@ -202,7 +200,6 @@ const UserDashboard: React.FC = () => {
                             type="button"
                             disabled={!item.inStock}
                             onClick={() => {
-                              if (!requireAuth('add items to your cart')) return;
                               const added = addToCart(item);
                               if (!added) {
                                 toast.error('Maximum available stock reached');

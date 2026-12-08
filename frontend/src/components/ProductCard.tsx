@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { Product } from '../types';
 import useCartStore from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
-import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { RatingStars } from './ui/RatingStars';
 import { cn } from '../lib/utils';
@@ -47,7 +46,6 @@ export const ProductCover: React.FC<{ product: Product; className?: string; prio
 const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout = 'grid', priority = false }) => {
   const addToCart = useCartStore((s) => s.addToCart);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
-  const requireAuth = useRequireCustomerAuth();
   const saved = useWishlistStore((s) => s.items.some((item) => item._id === product._id));
 
   const discount = discountPercent(product);
@@ -55,7 +53,6 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   const href = `/book/${product._id}`;
 
   const handleAdd = () => {
-    if (!requireAuth('add items to your cart')) return;
     const added = addToCart(product);
     if (!added) {
       toast.error('Maximum available stock reached');
@@ -65,7 +62,6 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   };
 
   const handleWishlist = () => {
-    if (!requireAuth('save items to your wishlist')) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };
