@@ -442,6 +442,7 @@ const deleteProduct = async (req, res) => {
 
 module.exports = {
   initialProducts,
+  inMemoryProducts,
   getProducts,
   getProductById,
   createProduct,

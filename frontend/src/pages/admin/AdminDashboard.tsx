@@ -427,14 +427,14 @@ const AdminDashboard: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2 py-2">
               {activeTab === 'orders' && (
                 <>
-                  <div role="group" aria-label="Filter order status" className="flex rounded-md border border-admin-line p-0.5 text-[12px]">
+                  <div role="group" aria-label="Filter order status" className="flex max-w-full overflow-x-auto rounded-md border border-admin-line p-0.5 text-[12px]">
                     {(['ALL', 'Pending', 'Confirmed', 'Delivered'] as const).map((s) => (
                       <button
                         key={s}
                         type="button"
                         onClick={() => setOrderStatusFilter(s)}
                         className={cn(
-                          'rounded px-2.5 py-1 font-medium transition-colors',
+                          'shrink-0 rounded px-2.5 py-1 font-medium transition-colors',
                           orderStatusFilter === s ? 'bg-navy text-white' : 'text-slate-600 hover:text-slate-900'
                         )}
                       >
@@ -442,7 +442,7 @@ const AdminDashboard: React.FC = () => {
                       </button>
                     ))}
                   </div>
-                  <SearchInput size="sm" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} onClear={() => setOrderSearch('')} placeholder="Name, phone or order ID" aria-label="Search orders" wrapperClassName="w-52" />
+                  <SearchInput size="sm" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} onClear={() => setOrderSearch('')} placeholder="Name, phone or order ID" aria-label="Search orders" wrapperClassName="w-full sm:w-52" />
                 </>
               )}
 
@@ -459,7 +459,7 @@ const AdminDashboard: React.FC = () => {
                       <option key={c} value={c}>{c}</option>
                     ))}
                   </select>
-                  <SearchInput size="sm" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} onClear={() => setProductSearch('')} placeholder="Title, author, ISBN" aria-label="Search products" wrapperClassName="w-48" />
+                  <SearchInput size="sm" value={productSearch} onChange={(e) => setProductSearch(e.target.value)} onClear={() => setProductSearch('')} placeholder="Title, author, ISBN" aria-label="Search products" wrapperClassName="w-full sm:w-48" />
                   <div role="group" aria-label="Layout" className="flex rounded-md border border-admin-line p-0.5">
                     {(['list', 'grid'] as const).map((m) => (
                       <button
@@ -478,14 +478,14 @@ const AdminDashboard: React.FC = () => {
               )}
 
               {activeTab === 'transactions' && (
-                <div role="group" aria-label="Filter transaction status" className="flex rounded-md border border-admin-line p-0.5 text-[12px]">
+                <div role="group" aria-label="Filter transaction status" className="flex max-w-full overflow-x-auto rounded-md border border-admin-line p-0.5 text-[12px]">
                   {(['ALL', 'PENDING', 'SUCCESS', 'FAILED'] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setTxnFilter(s)}
                       className={cn(
-                        'rounded px-2.5 py-1 font-medium transition-colors',
+                        'shrink-0 rounded px-2.5 py-1 font-medium transition-colors',
                         txnFilter === s ? 'bg-navy text-white' : 'text-slate-600 hover:text-slate-900'
                       )}
                     >

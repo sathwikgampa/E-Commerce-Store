@@ -2,7 +2,7 @@ const Order = require('../models/Order');
 const Product = require('../models/Product');
 const InventoryTransaction = require('../models/InventoryTransaction');
 const Transaction = require('../models/Transaction');
-const { initialProducts } = require('./productController');
+const { inMemoryProducts } = require('./productController');
 const { generateOrderId } = require('../utils/helpers');
 const { sendOrderConfirmationEmail } = require('../utils/emailService');
 const { addInMemoryTransaction } = require('./transactionController');
@@ -13,13 +13,14 @@ let inMemoryOrders = [];
 const resolveOrderUser = (req) => {
   const candidateId = req.user?._id || req.user?.id;
   const userId = candidateId && mongoose.Types.ObjectId.isValid(candidateId) ? candidateId : null;
+  const rawUserId = candidateId ? String(candidateId) : null;
   const userSnapshot = {
     name: req.user?.name || req.body?.name || '',
     phone: req.user?.phone || req.body?.phone || '',
     email: req.user?.email || req.body?.email || '',
     role: req.user?.role || 'customer'
   };
-  return { userId, userSnapshot };
+  return { userId, rawUserId, userSnapshot };
 };
 
 const buildGatewayFromMethod = (paymentMethod) => {
@@ -73,7 +74,7 @@ const createOrder = async (req, res) => {
       }
     }
 
-    const { userId, userSnapshot } = resolveOrderUser(req);
+    const { userId, rawUserId, userSnapshot } = resolveOrderUser(req);
     const resolvedMethod = paymentMethod || 'COD';
     const resolvedDelivery = deliveryType === 'delivery' ? 'delivery' : 'pickup';
 
@@ -225,10 +226,11 @@ const createOrder = async (req, res) => {
       return res.status(201).json(savedOrder);
     }
 
-    // In-memory fallback (enforce stock check against fallback catalog)
+    // In-memory fallback (enforce stock check and deduct stock against fallback catalog)
+    const fallbackDeductions = [];
     for (const item of items) {
       const itemRef = item.product || item.productId;
-      const matched = initialProducts.find(
+      const matched = inMemoryProducts.find(
         (p) => (itemRef && (p._id === String(itemRef) || p.slug === String(itemRef))) || (item.title && p.title === item.title)
       );
       if (matched) {
@@ -237,7 +239,13 @@ const createOrder = async (req, res) => {
         if (available < qty) {
           return res.status(400).json({ message: `Insufficient stock for "${matched.title}"` });
         }
+        fallbackDeductions.push({ matched, qty });
       }
+    }
+
+    for (const { matched, qty } of fallbackDeductions) {
+      matched.stockQuantity = Math.max(0, (matched.stockQuantity ?? 0) - qty);
+      if (matched.stockQuantity <= 0) matched.inStock = false;
     }
 
     // In-memory fallback
@@ -247,7 +255,7 @@ const createOrder = async (req, res) => {
       ...req.body,
       _id: fallbackOrderId,
       orderId: fallbackOrderId,
-      user: userId,
+      user: rawUserId,
       userSnapshot,
       transactionId: fallbackTxnRef,
       status: 'Pending',
@@ -258,7 +266,7 @@ const createOrder = async (req, res) => {
     addInMemoryTransaction({
       _id: fallbackTxnRef,
       transactionRef: fallbackTxnRef,
-      userId,
+      userId: rawUserId,
       userSnapshot,
       orderId: fallbackOrderId,
       orderCode: fallbackOrderId,

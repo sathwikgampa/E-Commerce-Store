@@ -7,6 +7,7 @@ import { getUserProfile } from '../config/userAuth';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
+import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import ProductCard, { ProductCover } from '../components/ProductCard';
 import QuickViewModal from '../components/QuickViewModal';
 import { Breadcrumb } from '../components/ui/Breadcrumb';
@@ -28,13 +29,14 @@ const ProductDetail: React.FC = () => {
   const addToCart = useCartStore((s) => s.addToCart);
   const cartItems = useCartStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
-  const saved = useWishlistStore((s) => s.items.some((i) => i._id === id));
+  const requireAuth = useRequireCustomerAuth();
 
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState<Tab>('overview');
   const [quickView, setQuickView] = useState<Product | null>(null);
 
   const product = products.find((p) => p._id === id || p.slug === id) ?? null;
+  const saved = useWishlistStore((s) => (product ? s.items.some((i) => i._id === product._id) : false));
   const reviewTargetId = product?._id ?? id ?? '';
   const { data: reviews = [], isLoading: reviewsLoading } = useProductReviews(reviewTargetId);
   const createReviewMutation = useCreateReview(reviewTargetId);
@@ -88,6 +90,7 @@ const ProductDetail: React.FC = () => {
   const remainingStock = Math.max(0, maxStock - inCartQty);
 
   const handleAddToCart = () => {
+    if (!requireAuth('add items to your cart')) return;
     const added = addToCart(product, quantity);
     if (!added) {
       toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
@@ -100,6 +103,7 @@ const ProductDetail: React.FC = () => {
   };
 
   const handleToggleWishlist = () => {
+    if (!requireAuth('save items to your wishlist')) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };
@@ -222,7 +226,7 @@ const ProductDetail: React.FC = () => {
               type="button"
               onClick={handleAddToCart}
               disabled={!product.inStock || maxStock <= 0}
-              className={buttonClasses('primary', 'lg', false, 'min-w-[12rem] flex-1')}
+              className={buttonClasses('primary', 'lg', false, 'min-w-[10.5rem] flex-1')}
             >
               <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
               {product.inStock && maxStock > 0 ? `Add to cart · ${formatPrice(product.price * quantity)}` : 'Out of stock'}

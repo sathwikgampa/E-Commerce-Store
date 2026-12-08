@@ -6,6 +6,7 @@ import { Product } from '../../types';
 import useCartStore from '../../store/cartStore';
 import useWishlistStore from '../../store/wishlistStore';
 import { discountPercent, focusRing, formatPrice } from './landingData';
+import { useRequireCustomerAuth } from '../../hooks/useRequireCustomerAuth';
 
 interface ShelfProductCardProps {
   product: Product;
@@ -15,6 +16,7 @@ interface ShelfProductCardProps {
 const ShelfProductCard: React.FC<ShelfProductCardProps> = ({ product, priority = false }) => {
   const addToCart = useCartStore((state) => state.addToCart);
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
+  const requireAuth = useRequireCustomerAuth();
   const saved = useWishlistStore((state) => state.items.some((item) => item._id === product._id));
   const discount = discountPercent(product);
   const href = `/book/${product._id}`;
@@ -22,6 +24,7 @@ const ShelfProductCard: React.FC<ShelfProductCardProps> = ({ product, priority =
   const badge = product.badge && !/%|discount/i.test(product.badge) ? product.badge : null;
 
   const handleAdd = () => {
+    if (!requireAuth('add items to your cart')) return;
     const added = addToCart(product);
     if (!added) {
       toast.error('Maximum available stock reached');
@@ -31,6 +34,7 @@ const ShelfProductCard: React.FC<ShelfProductCardProps> = ({ product, priority =
   };
 
   const handleWishlist = () => {
+    if (!requireAuth('save items to your wishlist')) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };

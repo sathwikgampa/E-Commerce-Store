@@ -146,7 +146,7 @@ const LandingNav: React.FC<LandingNavProps> = ({ categories, onSearchRequest }) 
       {menuOpen && (
         <div
           id="landing-mobile-menu"
-          className="fixed inset-x-0 bottom-0 top-[72px] overflow-y-auto border-t border-line bg-paper px-5 pb-10 pt-6 sm:px-8 lg:hidden"
+          className="fixed inset-x-0 top-[72px] z-50 h-[calc(100dvh-72px)] overflow-y-auto border-t border-line bg-paper px-5 pb-10 pt-6 sm:px-8 lg:hidden"
         >
           <nav aria-label="Mobile">
             <ul className="divide-y divide-line border-b border-line">

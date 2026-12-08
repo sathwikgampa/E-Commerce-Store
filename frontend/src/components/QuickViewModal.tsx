@@ -11,6 +11,7 @@ import { ProductCover } from './ProductCard';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
+import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { cn } from '../lib/utils';
 
@@ -24,6 +25,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   const addToCart = useCartStore((s) => s.addToCart);
   const cartItems = useCartStore((s) => s.items);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
+  const requireAuth = useRequireCustomerAuth();
   const saved = useWishlistStore((s) => (product ? s.items.some((i) => i._id === product._id) : false));
   const [quantity, setQuantity] = useState(1);
 
@@ -42,6 +44,10 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   const remainingStock = Math.max(0, maxStock - inCartQty);
 
   const handleAddToCart = () => {
+    if (!requireAuth('add items to your cart')) {
+      onClose();
+      return;
+    }
     const added = addToCart(product, quantity);
     if (!added) {
       toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
@@ -52,6 +58,10 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
   };
 
   const handleToggleWishlist = () => {
+    if (!requireAuth('save items to your wishlist')) {
+      onClose();
+      return;
+    }
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };
@@ -60,11 +70,11 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="xl" className="p-0 sm:p-0">
         <div className="grid grid-cols-1 md:grid-cols-2">
-          <div className="relative aspect-[4/3] overflow-hidden bg-store-muted md:aspect-auto md:min-h-[420px] md:rounded-l-2xl">
+          <div className="relative aspect-[16/10] overflow-hidden bg-store-muted sm:aspect-[4/3] md:aspect-auto md:min-h-[420px] md:rounded-l-2xl">
             <ProductCover product={product} className={cn('absolute inset-0', !product.inStock && 'opacity-60')} />
           </div>
 
-          <div className="flex flex-col p-5 sm:p-7">
+          <div className="flex flex-col p-4 sm:p-7">
             <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-store-charcoal-light">{product.category}</p>
             <DialogTitle className="mt-2 pr-8 font-serif text-[22px] font-semibold leading-tight sm:text-2xl">
               {product.title}
@@ -108,7 +118,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
                 type="button"
                 onClick={handleAddToCart}
                 disabled={!product.inStock || maxStock <= 0}
-                className={buttonClasses('primary', 'md', false, 'min-w-[10rem] flex-1')}
+                className={buttonClasses('primary', 'md', false, 'min-w-[8.5rem] flex-1')}
               >
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
                 {product.inStock && maxStock > 0 ? 'Add to cart' : 'Out of stock'}

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { Product } from '../types';
 import useCartStore from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
+import { useRequireCustomerAuth } from '../hooks/useRequireCustomerAuth';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { RatingStars } from './ui/RatingStars';
 import { cn } from '../lib/utils';
@@ -46,6 +47,7 @@ export const ProductCover: React.FC<{ product: Product; className?: string; prio
 const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout = 'grid', priority = false }) => {
   const addToCart = useCartStore((s) => s.addToCart);
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist);
+  const requireAuth = useRequireCustomerAuth();
   const saved = useWishlistStore((s) => s.items.some((item) => item._id === product._id));
 
   const discount = discountPercent(product);
@@ -53,6 +55,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   const href = `/book/${product._id}`;
 
   const handleAdd = () => {
+    if (!requireAuth('add items to your cart')) return;
     const added = addToCart(product);
     if (!added) {
       toast.error('Maximum available stock reached');
@@ -62,6 +65,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   };
 
   const handleWishlist = () => {
+    if (!requireAuth('save items to your wishlist')) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };
@@ -152,9 +156,10 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
                 <button
                   type="button"
                   onClick={() => onQuickView(product)}
-                  className={cn('hidden h-10 items-center rounded-lg border border-store-line bg-white px-3 text-[13px] font-medium text-store-charcoal hover:bg-store-accent sm:inline-flex', ring)}
+                  className={cn('inline-flex h-10 items-center gap-1.5 rounded-lg border border-store-line bg-white px-3 text-[13px] font-medium text-store-charcoal hover:bg-store-accent', ring)}
                 >
-                  Quick view
+                  <Eye className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                  <span>Quick view</span>
                 </button>
               )}
               {addButton}
@@ -193,13 +198,14 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
             type="button"
             onClick={() => onQuickView(product)}
             className={cn(
-              'absolute inset-x-3 bottom-3 hidden h-10 items-center justify-center gap-2 rounded-lg bg-white/95 text-[13px] font-medium text-store-charcoal shadow-card transition-opacity duration-150 md:inline-flex',
-              'opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100',
+              'absolute bottom-2 left-2 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-store-charcoal shadow-card transition-opacity duration-150',
+              'md:inset-x-3 md:bottom-3 md:h-10 md:w-auto md:gap-2 md:rounded-lg md:px-3 md:text-[13px] md:font-medium md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100',
               ring
             )}
             aria-label={`Quick view: ${product.title}`}
           >
-            <Eye className="h-4 w-4" aria-hidden="true" /> Quick view
+            <Eye className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden md:inline">Quick view</span>
           </button>
         )}
       </div>

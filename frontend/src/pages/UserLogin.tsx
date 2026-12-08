@@ -6,6 +6,7 @@ import { Field, Input } from '../components/ui/Field';
 import { Button } from '../components/ui/Button';
 import { STORE } from '../components/landing/landingData';
 import { isCustomerAuthenticated, loginCustomer, registerCustomer } from '../config/userAuth';
+import GoogleSignInButton from '../components/GoogleSignInButton';
 import { cn } from '../lib/utils';
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
@@ -13,7 +14,9 @@ type Errors = Partial<Record<'name' | 'email' | 'password' | 'form', string>>;
 const UserLogin: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/account';
+  const locationState = location.state as { from?: string; reason?: string } | null;
+  const redirectTo = locationState?.from || '/account';
+  const authReason = locationState?.reason;
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -110,11 +113,13 @@ const UserLogin: React.FC = () => {
           {isLogin ? 'Welcome back' : 'Create your account'}
         </h1>
         <p className="mt-2 text-[15px] text-store-charcoal-light">
-          {redirectTo === '/checkout'
-            ? 'Sign in or create an account to continue to checkout and place your order.'
-            : isLogin
-              ? 'Sign in to see your orders, pickups and saved books.'
-              : 'Save textbooks and keep track of your orders.'}
+          {authReason
+            ? `Sign in or create an account to ${authReason}.`
+            : redirectTo === '/checkout'
+              ? 'Sign in or create an account to continue to checkout and place your order.'
+              : isLogin
+                ? 'Sign in to see your orders, pickups and saved books.'
+                : 'Save textbooks and keep track of your orders.'}
         </p>
 
         <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
@@ -160,6 +165,21 @@ const UserLogin: React.FC = () => {
             {isLogin ? 'Sign in' : 'Create account'}
           </Button>
         </form>
+
+        <div className="my-6 flex items-center gap-3 text-[12px] uppercase tracking-wider text-store-charcoal-light" role="separator">
+          <span className="h-px flex-1 bg-store-line" />
+          <span>or</span>
+          <span className="h-px flex-1 bg-store-line" />
+        </div>
+
+        <GoogleSignInButton
+          textMode={isLogin ? 'signin_with' : 'continue_with'}
+          onSuccess={(profile) => {
+            toast.success(`Welcome, ${profile.name}!`);
+            navigate(redirectTo, { replace: true });
+          }}
+          onError={(msg) => setErrors({ form: msg })}
+        />
       </div>
     </div>
   );

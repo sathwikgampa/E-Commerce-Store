@@ -4,6 +4,16 @@ const API_URL = process.env.E2E_API_URL || 'http://localhost:5000/api';
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL || 'admin@srithirumala.com';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'SriThirumala@2025!';
 
+async function registerOnLoginPage(page: import('@playwright/test').Page, name: string) {
+  await expect(page).toHaveURL(/\/login/);
+  const uniqueEmail = `qa.${Date.now()}.${Math.floor(Math.random() * 1000)}@example.com`;
+  await page.getByRole('tab', { name: /create account/i }).click();
+  await page.getByLabel(/full name/i).fill(name);
+  await page.getByLabel(/email address/i).fill(uniqueEmail);
+  await page.getByLabel(/^password/i).fill('QaPass@123');
+  await page.getByRole('button', { name: /create account/i }).click();
+}
+
 test.describe('1. Product Discovery & Edge Cases', () => {
   test('supports exact, partial, empty search, category filtering, and price sorting', async ({ page }) => {
     await page.goto('/books');
@@ -54,9 +64,14 @@ test.describe('1. Product Discovery & Edge Cases', () => {
 });
 
 test.describe('2. Cart & Inventory Logic', () => {
-  test('adds items, updates quantity, persists across reload, and removes items', async ({ page }) => {
+  test('requires login to add to cart, then updates quantity, persists across reload, and removes items', async ({ page }) => {
     await page.goto('/book/tb-1');
     await expect(page.getByRole('heading', { name: /NCERT Physics Class 12/i })).toBeVisible();
+
+    // Guest clicking Add to cart is prompted to sign in and returned to the product
+    await page.getByRole('button', { name: /add to cart/i }).click();
+    await registerOnLoginPage(page, 'QA Cart User');
+    await expect(page).toHaveURL(/\/book\/tb-1/);
 
     await page.getByRole('button', { name: /add to cart/i }).click();
     await page.goto('/cart');
@@ -104,16 +119,10 @@ test.describe('3. Checkout & Local Delivery Validation (COD Only)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
-
-    // Unauthenticated user clicking checkout is redirected to /login and returned after sign-up
+    await registerOnLoginPage(page, 'QA Checkout Buyer');
+    await expect(page).toHaveURL(/\/book\/tb-1/);
+    await page.getByRole('button', { name: /add to cart/i }).click();
     await page.goto('/checkout');
-    await expect(page).toHaveURL(/\/login/);
-    const uniqueEmail = `qa.checkout.${Date.now()}@example.com`;
-    await page.getByRole('tab', { name: /create account/i }).click();
-    await page.getByLabel(/full name/i).fill('QA Checkout Buyer');
-    await page.getByLabel(/email address/i).fill(uniqueEmail);
-    await page.getByLabel(/^password/i).fill('QaPass@123');
-    await page.getByRole('button', { name: /create account/i }).click();
     await expect(page).toHaveURL(/\/checkout/);
   });
 
@@ -304,13 +313,10 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
 
     await page.goto('/book/tb-1');
     await page.getByRole('button', { name: /add to cart/i }).click();
+    await registerOnLoginPage(page, 'QA XSS Buyer');
+    await expect(page).toHaveURL(/\/book\/tb-1/);
+    await page.getByRole('button', { name: /add to cart/i }).click();
     await page.goto('/checkout');
-    await expect(page).toHaveURL(/\/login/);
-    await page.getByRole('tab', { name: /create account/i }).click();
-    await page.getByLabel(/full name/i).fill('QA XSS Buyer');
-    await page.getByLabel(/email address/i).fill(`qa.xss.${Date.now()}@example.com`);
-    await page.getByLabel(/^password/i).fill('QaPass@123');
-    await page.getByRole('button', { name: /create account/i }).click();
     await expect(page).toHaveURL(/\/checkout/);
 
     await page.getByLabel(/full name/i).fill(`QA XSS ${xssPayload}`);
@@ -321,5 +327,49 @@ test.describe('5. Security, Route Protection & Input Sanitization', () => {
 
     await expect(page.getByRole('heading', { name: /Thank you/i })).toBeVisible();
     expect(dialogTriggered).toBe(false);
+  });
+});
+
+test.describe('6. Mobile Responsiveness, Immediate Browse & Auth Gate', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('lets guest browse categories immediately on mobile, opens centered Quick View, and requires login on Add to cart', async ({ page }) => {
+    // 1. Entering landing page & browsing categories immediately without login
+    await page.goto('/');
+    const hasLandingOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(hasLandingOverflow).toBe(false);
+
+    await page.getByRole('link', { name: /browse by category/i }).click();
+    await page.locator('#categories a', { hasText: 'Textbooks' }).click();
+    await expect(page).toHaveURL(/\/books\?category=Textbooks/);
+
+    // 2. Mobile category strip lets guest switch categories in 1 tap
+    const mobileCatNav = page.getByRole('navigation', { name: 'Browse categories' });
+    await expect(mobileCatNav).toBeVisible();
+    await mobileCatNav.getByRole('button', { name: /All categories/i }).click();
+    await expect(page).toHaveURL(/\/books$/);
+
+    const hasCatalogOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+    expect(hasCatalogOverflow).toBe(false);
+
+    // 3. Mobile Quick View button is visible, centered in 390px viewport, and closeable
+    const firstCard = page.locator('section[aria-label="Products"] article').first();
+    await firstCard.getByRole('button', { name: /quick view/i }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    await dialog.getByRole('button', { name: /close/i }).click();
+    await expect(dialog).toBeHidden();
+
+    // 4. Guest clicking Add to cart on mobile card is redirected to /login (showing Google Sign-In option) and returned cleanly
+    await firstCard.getByRole('button', { name: /add .* to cart/i }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await expect(page.getByRole('button', { name: /continue with google/i })).toBeVisible();
+    await registerOnLoginPage(page, 'QA Mobile Buyer');
+    await expect(page).toHaveURL(/\/books/);
   });
 });

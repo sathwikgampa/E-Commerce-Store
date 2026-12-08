@@ -228,12 +228,16 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
   const location = useLocation();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [focusMobileSearch, setFocusMobileSearch] = useState(false);
   const [announcementVisible, setAnnouncementVisible] = useState(
     () => sessionStorage.getItem('stm_hide_announcement') !== '1'
   );
 
   // Close the mobile menu on navigation
-  useEffect(() => setMenuOpen(false), [location.pathname, location.search]);
+  useEffect(() => {
+    setMenuOpen(false);
+    setFocusMobileSearch(false);
+  }, [location.pathname, location.search]);
 
   // Lock scroll + Escape to close while the mobile menu is open
   useEffect(() => {
@@ -393,6 +397,17 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
           <NavSearch className="ml-auto hidden w-full max-w-sm md:block lg:max-w-[22rem]" />
 
           <div className="ml-auto flex items-center gap-0.5 md:ml-0">
+            <button
+              type="button"
+              onClick={() => {
+                setFocusMobileSearch(true);
+                setMenuOpen(true);
+              }}
+              className={cn(iconButton, 'md:hidden')}
+              aria-label="Search books and stationery"
+            >
+              <Search className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />
+            </button>
             <Link
               to="/books?wishlist=true"
               className={cn(iconButton, 'max-sm:hidden')}
@@ -414,7 +429,10 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
             </Link>
             <button
               type="button"
-              onClick={() => setMenuOpen((o) => !o)}
+              onClick={() => {
+                setFocusMobileSearch(false);
+                setMenuOpen((o) => !o);
+              }}
               className={cn(iconButton, 'lg:hidden')}
               aria-label={menuOpen ? 'Close menu' : 'Open menu'}
               aria-expanded={menuOpen}
@@ -430,10 +448,10 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
       {menuOpen && (
         <div
           id="store-mobile-menu"
-          className="fixed inset-x-0 bottom-0 overflow-y-auto border-t border-store-line bg-store-accent px-5 pb-28 pt-5 sm:px-8 lg:hidden animate-fade-in"
+          className="fixed inset-x-0 bottom-0 z-50 overflow-y-auto border-t border-store-line bg-store-accent px-5 pb-28 pt-5 sm:px-8 lg:hidden animate-fade-in"
           style={{ top: announcementVisible ? 100 : 64 }}
         >
-          <NavSearch className="md:hidden" onNavigate={() => setMenuOpen(false)} />
+          <NavSearch className="md:hidden" autoFocus={focusMobileSearch} onNavigate={() => setMenuOpen(false)} />
           <nav aria-label="Mobile" className="mt-4">
             <ul className="divide-y divide-store-line border-y border-store-line">
               {[

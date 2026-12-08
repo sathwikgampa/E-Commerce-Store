@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 
 const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
-const { registerUser, loginUser } = require('../controllers/authController');
+const { registerUser, loginUser, googleLogin, getAuthConfig } = require('../controllers/authController');
 const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
 const { createOrder, getOrders, updateOrderStatus } = require('../controllers/orderController');
 const { getTransactions } = require('../controllers/transactionController');
@@ -95,6 +95,64 @@ describe('Helpers & JWT Auth', () => {
     limiter(ipReq, blockedRes, () => { passCount += 1; });
     assert.equal(passCount, 2);
     assert.equal(blockedRes.statusCode, 429);
+  });
+
+  it('validates Google Sign-In configuration and verifies Google ID tokens', async () => {
+    const prevClientId = process.env.GOOGLE_CLIENT_ID;
+    const prevFetch = global.fetch;
+
+    delete process.env.GOOGLE_CLIENT_ID;
+    const unconfiguredCfg = mockRes();
+    getAuthConfig({}, unconfiguredCfg);
+    assert.equal(unconfiguredCfg.body.googleClientId, null);
+
+    const unconfiguredRes = mockRes();
+    await googleLogin({ body: { credential: 'tok' } }, unconfiguredRes);
+    assert.equal(unconfiguredRes.statusCode, 503);
+
+    process.env.GOOGLE_CLIENT_ID = 'google-client-123.apps.googleusercontent.com';
+    const missingTok = mockRes();
+    await googleLogin({ body: {} }, missingTok);
+    assert.equal(missingTok.statusCode, 400);
+
+    // Reject token minted for a different audience
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        iss: 'https://accounts.google.com',
+        aud: 'wrong-client-id',
+        sub: '1234567890',
+        email: 'student.google@example.com',
+        email_verified: 'true',
+        name: 'Google Student'
+      })
+    });
+    const badAudRes = mockRes();
+    await googleLogin({ body: { credential: 'tampered-aud-token' } }, badAudRes);
+    assert.equal(badAudRes.statusCode, 401);
+
+    // Accept valid verified Google ID token and issue customer JWT
+    global.fetch = async () => ({
+      ok: true,
+      json: async () => ({
+        iss: 'https://accounts.google.com',
+        aud: 'google-client-123.apps.googleusercontent.com',
+        sub: '1234567890',
+        email: 'student.google@example.com',
+        email_verified: 'true',
+        name: 'Google Student'
+      })
+    });
+    const okRes = mockRes();
+    await googleLogin({ body: { credential: 'valid-google-token' } }, okRes);
+    assert.equal(okRes.statusCode, 200);
+    assert.equal(okRes.body.email, 'student.google@example.com');
+    assert.equal(okRes.body.role, 'customer');
+    assert.ok(okRes.body.token);
+
+    global.fetch = prevFetch;
+    if (prevClientId === undefined) delete process.env.GOOGLE_CLIENT_ID;
+    else process.env.GOOGLE_CLIENT_ID = prevClientId;
   });
 });
 

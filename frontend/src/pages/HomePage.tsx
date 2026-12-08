@@ -120,10 +120,10 @@ const HomePage: React.FC = () => {
           SECTION 1 — SPLIT-SCREEN HERO
       ═══════════════════════════════════════════════════ */}
       <section className="relative bg-white border-b border-slate-200">
-        <div className="max-w-screen-xl mx-auto grid grid-cols-1 lg:grid-cols-[1fr_1fr] min-h-[88vh]">
+        <div className="max-w-screen-xl mx-auto grid grid-cols-1 lg:grid-cols-[1fr_1fr] lg:min-h-[82vh]">
 
           {/* LEFT — Text Content */}
-          <div className="flex flex-col justify-center px-8 sm:px-12 lg:px-16 py-20 lg:py-24 border-b lg:border-b-0 lg:border-r border-slate-200">
+          <div className="flex flex-col justify-center px-5 sm:px-12 lg:px-16 py-10 sm:py-16 lg:py-24 border-b lg:border-b-0 lg:border-r border-slate-200">
 
             {/* Store Badge */}
             <div className="inline-flex items-center gap-2 mb-7 w-fit">
@@ -205,30 +205,30 @@ const HomePage: React.FC = () => {
             </div>
 
             {/* Content overlay - editorial grid */}
-            <div className="relative z-10 p-8 sm:p-12 flex flex-col justify-between w-full">
+            <div className="relative z-10 p-5 sm:p-10 lg:p-12 flex flex-col justify-between w-full">
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-3 sm:gap-4">
                 <div className="bg-white/80 backdrop-blur-sm rounded-xl p-4 border border-white/60 shadow-sm">
                   <span className="text-[9px] font-black text-store-primary uppercase tracking-widest block mb-2">📚 Just In</span>
                   <p className="text-xs font-bold text-slate-800 leading-snug">TSPSC Group-IV<br />2024 Study Guide</p>
                   <p className="text-[10px] text-slate-500 mt-1">Vijeta Publications</p>
                 </div>
                 <div className="bg-store-primary rounded-xl p-4 border border-store-primary-dark shadow-sm">
-                  <span className="text-[9px] font-black text-store-primary uppercase tracking-widest block mb-2">⭐ Bestseller</span>
+                  <span className="text-[9px] font-black text-white/90 uppercase tracking-widest block mb-2">⭐ Bestseller</span>
                   <p className="text-xs font-bold text-white leading-snug">RS Aggarwal<br />Quantitative Aptitude</p>
-                  <p className="text-[10px] text-blue-300 mt-1">₹590 · In Stock</p>
+                  <p className="text-[10px] text-white/85 mt-1">₹590 · In Stock</p>
                 </div>
               </div>
 
-              <div className="my-6 rounded-2xl overflow-hidden shadow-xl border-4 border-white/70 relative" style={{ height: '260px' }}>
+              <div className="my-5 sm:my-6 rounded-2xl overflow-hidden shadow-xl border-4 border-white/70 relative h-52 sm:h-[260px]">
                 <img
-                  src="https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=700&auto=format&fit=crop&q=80"
+                  src="https://images.unsplash.com/photo-1521587760476-6c12a4b040da?w=700&auto=format&fit=crop&q=75"
                   alt="Inside Sri Thirumala store bookshelves"
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-store-primary/70 to-transparent flex items-end p-5">
+                <div className="absolute inset-0 bg-gradient-to-t from-store-charcoal/80 to-transparent flex items-end p-5">
                   <div>
-                    <p className="text-[9px] text-store-primary font-black uppercase tracking-widest">Sri Thirumala General Store</p>
+                    <p className="text-[9px] text-store-coral font-black uppercase tracking-widest">Sri Thirumala General Store</p>
                     <h3 className="text-white font-bold text-base leading-tight mt-1">Station Road, Kamareddy</h3>
                   </div>
                 </div>
@@ -372,44 +372,44 @@ const HomePage: React.FC = () => {
 
             {/* Left sticky editorial text block */}
             <div className="space-y-5">
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-store-primary block">Why Sri Thirumala?</span>
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-store-coral block">Why Sri Thirumala?</span>
               <h2 className="text-2xl sm:text-3xl font-black text-white leading-tight">
                 Why students across Kamareddy choose us
               </h2>
               <div className="h-0.5 w-12 bg-[#D4AF37] rounded"></div>
-              <p className="text-blue-200 text-sm leading-relaxed">
+              <p className="text-white/75 text-sm leading-relaxed">
                 Unlike large e-commerce portals with heavy shipping delays, we hold local inventory of major publishing titles — so you can pick up exactly what you need, the same day.
               </p>
 
               {/* Store info card */}
               <div className="bg-white/10 border border-white/20 rounded-xl p-5 space-y-4 mt-2">
                 <div className="flex items-start gap-3">
-                  <MapPin className="w-4 h-4 text-store-primary shrink-0 mt-0.5" />
+                  <MapPin className="w-4 h-4 text-store-coral shrink-0 mt-0.5" />
                   <div>
                     <p className="text-white text-xs font-bold">Station Road, Kamareddy</p>
-                    <p className="text-blue-300 text-[10px]">Telangana — 503111</p>
+                    <p className="text-white/65 text-[10px]">Telangana — 503111</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <Phone className="w-4 h-4 text-store-primary shrink-0 mt-0.5" />
+                  <Phone className="w-4 h-4 text-store-coral shrink-0 mt-0.5" />
                   <div>
                     <p className="text-white text-xs font-bold">+91 99498 86640</p>
-                    <p className="text-blue-300 text-[10px]">WhatsApp orders accepted</p>
+                    <p className="text-white/65 text-[10px]">WhatsApp orders accepted</p>
                   </div>
                 </div>
                 <div className="flex items-start gap-3">
-                  <Clock className="w-4 h-4 text-store-primary shrink-0 mt-0.5" />
+                  <Clock className="w-4 h-4 text-store-coral shrink-0 mt-0.5" />
                   <div>
                     <p className="text-white text-xs font-bold">9:00 AM — 9:00 PM</p>
-                    <p className="text-blue-300 text-[10px]">Open all days including weekends</p>
+                    <p className="text-white/65 text-[10px]">Open all days including weekends</p>
                   </div>
                 </div>
               </div>
 
-              <div className="flex gap-3 pt-1">
+              <div className="flex flex-wrap gap-3 pt-1">
                 <Link
                   to="/contact"
-                  className="inline-flex items-center gap-1.5 bg-[#D4AF37] hover:bg-[#C09A25] text-store-primary font-black text-xs px-5 py-2.5 rounded-lg transition"
+                  className="inline-flex items-center gap-1.5 bg-[#D4AF37] hover:bg-[#C09A25] text-store-charcoal font-black text-xs px-5 py-2.5 rounded-lg transition"
                 >
                   Get Directions
                 </Link>
@@ -432,10 +432,10 @@ const HomePage: React.FC = () => {
                   className="bg-white/8 hover:bg-white/12 border border-white/15 rounded-xl p-5 transition-all duration-200 group"
                 >
                   <div className="flex items-center gap-2 mb-2">
-                    <CheckCircle className="w-4 h-4 text-store-primary shrink-0" />
+                    <CheckCircle className="w-4 h-4 text-store-coral shrink-0" />
                     <h4 className="text-white font-bold text-sm">{item.title}</h4>
                   </div>
-                  <p className="text-blue-200 text-[11px] leading-relaxed pl-6">{item.desc}</p>
+                  <p className="text-white/75 text-[11px] leading-relaxed pl-6">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -464,7 +464,7 @@ const HomePage: React.FC = () => {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
 
             {/* Tall image — left */}
-            <div className="relative rounded-2xl overflow-hidden group" style={{ height: '380px' }}>
+            <div className="relative rounded-2xl overflow-hidden group h-56 sm:h-72 lg:h-[380px]">
               <img
                 src="https://images.unsplash.com/photo-1507842217343-583bb7270b66?w=600&auto=format&fit=crop&q=75"
                 alt="Bookstore shelves full of textbooks"
@@ -472,7 +472,7 @@ const HomePage: React.FC = () => {
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-6">
                 <div>
-                  <span className="text-[9px] font-black text-store-primary uppercase tracking-widest">Textbook Section</span>
+                  <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Textbook Section</span>
                   <p className="text-white text-sm font-bold mt-0.5">1,200+ titles available</p>
                 </div>
               </div>
@@ -480,7 +480,7 @@ const HomePage: React.FC = () => {
 
             {/* Middle column — two stacked images */}
             <div className="flex flex-col gap-4">
-              <div className="relative rounded-2xl overflow-hidden group flex-1" style={{ height: '175px' }}>
+              <div className="relative rounded-2xl overflow-hidden group flex-1 h-44 sm:h-[175px]">
                 <img
                   src="https://images.unsplash.com/photo-1456735190827-d1262f71b873?w=600&auto=format&fit=crop&q=75"
                   alt="Stationery displays and racks"
@@ -490,7 +490,7 @@ const HomePage: React.FC = () => {
                   <p className="text-white text-xs font-bold">Stationery Aisle</p>
                 </div>
               </div>
-              <div className="relative rounded-2xl overflow-hidden group flex-1" style={{ height: '185px' }}>
+              <div className="relative rounded-2xl overflow-hidden group flex-1 h-44 sm:h-[185px]">
                 <img
                   src="https://images.unsplash.com/photo-1531346878377-a5be20888e57?w=600&auto=format&fit=crop&q=75"
                   alt="Notebook and register stacks"
@@ -503,8 +503,8 @@ const HomePage: React.FC = () => {
             </div>
 
             {/* Right — medium + accent info card */}
-            <div className="flex flex-col gap-4">
-              <div className="relative rounded-2xl overflow-hidden group" style={{ height: '240px' }}>
+            <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
+              <div className="relative rounded-2xl overflow-hidden group h-48 sm:h-[240px]">
                 <img
                   src="https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&auto=format&fit=crop&q=75"
                   alt="School and college bag collection"
@@ -512,7 +512,7 @@ const HomePage: React.FC = () => {
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent flex items-end p-5">
                   <div>
-                    <span className="text-[9px] font-black text-store-primary uppercase tracking-widest">Bags Collection</span>
+                    <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Bags Collection</span>
                     <p className="text-white text-sm font-bold mt-0.5">250+ bags in stock</p>
                   </div>
                 </div>
@@ -520,9 +520,9 @@ const HomePage: React.FC = () => {
               {/* Info card */}
               <div className="bg-store-charcoal rounded-2xl p-5 flex flex-col justify-between flex-1">
                 <div>
-                  <span className="text-[9px] font-black text-store-primary uppercase tracking-widest">Daily Hours</span>
+                  <span className="text-[9px] font-black text-store-coral uppercase tracking-widest">Daily Hours</span>
                   <p className="text-white font-bold text-base mt-1.5">9:00 AM — 9:00 PM</p>
-                  <p className="text-blue-300 text-[10px] mt-0.5">Open all days, year-round</p>
+                  <p className="text-white/65 text-[10px] mt-0.5">Open all days, year-round</p>
                 </div>
                 <Link
                   to="/contact"

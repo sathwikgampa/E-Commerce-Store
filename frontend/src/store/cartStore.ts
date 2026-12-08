@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Product, CartItem } from '../types';
 import { findCoupon, normalizeCoupon } from '../lib/pricing';
+import { isCustomerAuthenticated } from '../config/userAuth';
 
 export const getProductMaxStock = (product: Product): number => {
   if (!product.inStock) return 0;
@@ -29,6 +30,7 @@ const useCartStore = create<CartState>()(
       couponCode: null,
 
       addToCart: (product, quantity = 1) => {
+        if (!isCustomerAuthenticated()) return false;
         const maxStock = getProductMaxStock(product);
         if (maxStock <= 0) return false;
 

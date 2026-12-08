@@ -129,7 +129,7 @@ const CartPage: React.FC = () => {
                 <form onSubmit={handleApplyCoupon} noValidate>
                   <label htmlFor="coupon" className="text-[13px] font-medium text-store-charcoal">Coupon code</label>
                   <div className="mt-1.5 flex gap-2">
-                    <div className="relative flex-1">
+                    <div className="relative min-w-0 flex-1">
                       <Tag className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-store-charcoal-light" aria-hidden="true" />
                       <input
                         id="coupon"

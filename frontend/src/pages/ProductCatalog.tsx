@@ -301,7 +301,34 @@ const ProductCatalog: React.FC = () => {
         />
       </header>
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[15rem_1fr] xl:grid-cols-[16rem_1fr]">
+      <div className="mt-6 lg:hidden">
+        <nav aria-label="Browse categories" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 hide-scrollbar sm:-mx-8 sm:px-8">
+          {[['All', products.length] as [string, number], ...categories].map(([cat, count]) => {
+            const active = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                aria-pressed={active}
+                onClick={() => updateParam('category', cat)}
+                className={cn(
+                  'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors',
+                  active
+                    ? 'border-store-charcoal bg-store-charcoal text-white'
+                    : 'border-store-line bg-white text-store-charcoal hover:border-store-charcoal-light'
+                )}
+              >
+                <span>{cat === 'All' ? 'All categories' : cat}</span>
+                <span className={cn('text-[11px] tabular', active ? 'text-white/75' : 'text-store-charcoal-light')}>
+                  {count}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="mt-6 grid gap-10 lg:mt-8 lg:grid-cols-[15rem_1fr] xl:grid-cols-[16rem_1fr]">
         {/* Desktop filters */}
         <aside aria-label="Filters" className="hidden lg:block">
           <div className="sticky top-28">
@@ -319,7 +346,7 @@ const ProductCatalog: React.FC = () => {
 
         <section aria-label="Products" className="min-w-0">
           {/* Toolbar */}
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <Button variant="secondary" size="md" className="lg:hidden" onClick={() => setFiltersOpen(true)} aria-haspopup="dialog">
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               Filters{chips.length > 0 && ` (${chips.length})`}
@@ -333,7 +360,7 @@ const ProductCatalog: React.FC = () => {
                 id="catalog-sort"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortOption)}
-                className="h-10 rounded-lg border border-store-line bg-white px-2.5 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none focus:ring-2 focus:ring-store-primary/15"
+                className="h-10 max-w-[10.5rem] rounded-lg border border-store-line bg-white px-2.5 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none focus:ring-2 focus:ring-store-primary/15 sm:max-w-none"
               >
                 <option value="featured">Featured</option>
                 <option value="price-low">Price: low to high</option>

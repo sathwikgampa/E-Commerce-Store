@@ -59,6 +59,24 @@ export const registerCustomer = async (payload: {
   return persistCustomerSession(res.data);
 };
 
+export const loginCustomerWithGoogle = async (credential: string): Promise<CustomerProfile> => {
+  const res = await axios.post<AuthResponse>(`${API_URL}/auth/google`, { credential });
+  return persistCustomerSession(res.data);
+};
+
+export const getGoogleClientId = async (): Promise<string | null> => {
+  const envClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+  if (envClientId && String(envClientId).trim()) {
+    return String(envClientId).trim();
+  }
+  try {
+    const res = await axios.get<{ googleClientId?: string | null }>(`${API_URL}/auth/config`);
+    return res.data?.googleClientId || null;
+  } catch {
+    return null;
+  }
+};
+
 const isJwtExpired = (token: string): boolean => {
   try {
     const part = token.split('.')[1];
