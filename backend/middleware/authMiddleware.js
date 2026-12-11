@@ -65,6 +65,13 @@ const authAttempts = new Map();
 const authRateLimit = ({ windowMs = 15 * 60 * 1000, max = 25 } = {}) => (req, res, next) => {
   const ip = req.ip || req.socket?.remoteAddress || 'unknown';
   const now = Date.now();
+
+  if (authAttempts.size > 500) {
+    for (const [k, v] of authAttempts.entries()) {
+      if (now > v.resetAt) authAttempts.delete(k);
+    }
+  }
+
   const entry = authAttempts.get(ip);
 
   if (!entry || now > entry.resetAt) {
@@ -74,7 +81,7 @@ const authRateLimit = ({ windowMs = 15 * 60 * 1000, max = 25 } = {}) => (req, re
 
   entry.count += 1;
   if (entry.count > max) {
-    return res.status(429).json({ message: 'Too many authentication attempts. Please try again later.' });
+    return res.status(429).json({ message: 'Too many requests. Please try again later.' });
   }
   return next();
 };

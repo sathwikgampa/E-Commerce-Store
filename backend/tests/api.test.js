@@ -1,8 +1,10 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const jwt = require('jsonwebtoken');
 
 const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
+const { persistProductImage } = require('../middleware/uploadMiddleware');
 const {
   registerUser,
   loginUser,
@@ -51,6 +53,11 @@ describe('Helpers & JWT Auth', () => {
     const token = generateToken('507f1f77bcf86cd799439011', 'customer');
     assert.equal(typeof token, 'string');
     assert.match(generateOrderId(), /^STM-\d{6}$/);
+
+    const adminJwt = generateToken('admin-primary', 'admin');
+    const decodedAdmin = jwt.verify(adminJwt, secret);
+    const ttlSeconds = decodedAdmin.exp - decodedAdmin.iat;
+    assert.equal(ttlSeconds, 24 * 60 * 60);
   });
 
   it('rejects unauthenticated requests and enforces adminOnly role', async () => {
@@ -502,5 +509,34 @@ describe('Payments & Email Service', () => {
       repeatRes
     );
     assert.equal(repeatRes.statusCode, 400);
+
+    // Unknown catalog item is rejected instead of trusting client price
+    const fakeItemRes = mockRes();
+    await createOrder(
+      {
+        user: { _id: 'cust-cancel-1', name: 'Sita', role: 'customer' },
+        body: {
+          name: 'Sita',
+          phone: '9876543210',
+          deliveryType: 'pickup',
+          paymentMethod: 'COD',
+          items: [{ product: 'non-existent-id', title: 'Tampered Fake Book', price: 1, quantity: 1 }],
+          totalAmount: 1
+        }
+      },
+      fakeItemRes
+    );
+    assert.equal(fakeItemRes.statusCode, 400);
+
+    // Spoofed upload payload without valid JPEG/PNG/WEBP magic bytes is rejected
+    await assert.rejects(
+      () =>
+        persistProductImage({
+          originalname: 'evil.png',
+          mimetype: 'image/png',
+          buffer: Buffer.from('<script>alert(1)</script>', 'utf8')
+        }),
+      /Invalid image binary content/i
+    );
   });
 });

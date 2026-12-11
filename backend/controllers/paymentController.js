@@ -21,9 +21,15 @@ const getPaymentConfig = (req, res) => {
   });
 };
 
+const isOrderOwnerOrAdmin = (orderDoc, req) => {
+  if (req.user?.role === 'admin') return true;
+  const currentUserId = String(req.user?._id || req.user?.id || '');
+  return Boolean(currentUserId && orderDoc?.user && String(orderDoc.user) === currentUserId);
+};
+
 // @desc    Create a Razorpay order and link gatewayOrderId to Transaction
 // @route   POST /api/payments/create-order
-// @access  Public
+// @access  Private (owner or admin)
 const createRazorpayOrder = async (req, res) => {
   try {
     const { amount, orderId, receipt } = req.body;
@@ -33,6 +39,9 @@ const createRazorpayOrder = async (req, res) => {
       const orderDoc = await Order.findById(orderId);
       if (!orderDoc) {
         return res.status(404).json({ message: 'Order not found' });
+      }
+      if (!isOrderOwnerOrAdmin(orderDoc, req)) {
+        return res.status(403).json({ message: 'Not authorized to initiate payment for this order' });
       }
       numericAmount = Number(orderDoc.totalAmount);
     }
@@ -91,7 +100,7 @@ const createRazorpayOrder = async (req, res) => {
 
 // @desc    Verify Razorpay HMAC-SHA256 payment signature & mark Order/Transaction paid
 // @route   POST /api/payments/verify
-// @access  Public
+// @access  Private (owner or admin)
 const verifyRazorpayPayment = async (req, res) => {
   try {
     const {
@@ -107,6 +116,16 @@ const verifyRazorpayPayment = async (req, res) => {
 
     if (!isRazorpayConfigured()) {
       return res.status(503).json({ message: 'Razorpay is not configured on the server' });
+    }
+
+    if (mongoose.connection.readyState === 1 && orderId && mongoose.Types.ObjectId.isValid(orderId)) {
+      const targetOrder = await Order.findById(orderId);
+      if (!targetOrder) {
+        return res.status(404).json({ message: 'Order not found' });
+      }
+      if (!isOrderOwnerOrAdmin(targetOrder, req)) {
+        return res.status(403).json({ message: 'Not authorized to verify payment for this order' });
+      }
     }
 
     const expectedSignature = crypto
@@ -131,6 +150,11 @@ const verifyRazorpayPayment = async (req, res) => {
         ? { orderId }
         : { gatewayOrderId: razorpay_order_id };
 
+      const existingTxn = await Transaction.findOne(txnFilter);
+      if (existingTxn?.gatewayOrderId && existingTxn.gatewayOrderId !== razorpay_order_id) {
+        return res.status(400).json({ message: 'Razorpay order ID mismatch' });
+      }
+
       const updatedTxn = await Transaction.findOneAndUpdate(
         txnFilter,
         {
@@ -145,6 +169,10 @@ const verifyRazorpayPayment = async (req, res) => {
 
       const targetOrderId = orderId || updatedTxn?.orderId;
       if (targetOrderId && mongoose.Types.ObjectId.isValid(targetOrderId)) {
+        const orderDoc = await Order.findById(targetOrderId);
+        if (orderDoc && !isOrderOwnerOrAdmin(orderDoc, req)) {
+          return res.status(403).json({ message: 'Not authorized to verify payment for this order' });
+        }
         await Order.findByIdAndUpdate(targetOrderId, {
           isPaid: true,
           paidAt: new Date(),

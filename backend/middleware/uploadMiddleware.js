@@ -35,6 +35,17 @@ const isCloudinaryConfigured = () =>
       process.env.CLOUDINARY_API_SECRET
   );
 
+const hasValidImageMagicBytes = (buf) => {
+  if (!Buffer.isBuffer(buf) || buf.length < 12) return false;
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return true;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true;
+  // WEBP: RIFF....WEBP
+  if (buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return true;
+  return false;
+};
+
 /**
  * Persist an uploaded Multer memory file to Cloudinary when configured,
  * falling back cleanly to local disk uploads/ in development.
@@ -42,6 +53,9 @@ const isCloudinaryConfigured = () =>
 const persistProductImage = async (file) => {
   if (!file || !file.buffer) {
     throw new Error('No file buffer available');
+  }
+  if (!hasValidImageMagicBytes(file.buffer)) {
+    throw new Error('Invalid image binary content. Allowed formats: JPG, PNG, WEBP');
   }
 
   if (isCloudinaryConfigured()) {

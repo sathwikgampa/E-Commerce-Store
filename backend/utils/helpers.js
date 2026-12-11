@@ -13,12 +13,12 @@ const getJwtSecret = () => {
   return ephemeralSecret;
 };
 
-// Generate JWT token
+// Generate JWT token (shorter TTL for privileged admin sessions)
 const generateToken = (id, role = 'customer') => {
   return jwt.sign(
     { id, role },
     getJwtSecret(),
-    { expiresIn: '30d' }
+    { expiresIn: role === 'admin' ? '24h' : '30d' }
   );
 };
 

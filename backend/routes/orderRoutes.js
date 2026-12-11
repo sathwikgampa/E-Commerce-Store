@@ -7,11 +7,13 @@ const {
   updateOrderStatus,
   cancelOrder
 } = require('../controllers/orderController');
-const { protect, adminOnly } = require('../middleware/authMiddleware');
+const { protect, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
+
+const orderLimiter = authRateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 
 router.route('/')
   .get(protect, getOrders)
-  .post(protect, createOrder);
+  .post(protect, orderLimiter, createOrder);
 
 router.route('/:id')
   .get(protect, getOrderById);

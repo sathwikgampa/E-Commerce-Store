@@ -632,7 +632,8 @@ export const usePaymentConfig = () => {
 export const createRazorpayOrder = async (payload: { amount: number; orderId?: string; receipt?: string }) => {
   const res = await axios.post<{ id: string; amount: number; currency: string; keyId: string }>(
     `${API_URL}/payments/create-order`,
-    payload
+    payload,
+    { headers: getAnyAuthHeaders() }
   );
   return res.data;
 };
@@ -645,7 +646,8 @@ export const verifyRazorpayPayment = async (payload: {
 }) => {
   const res = await axios.post<{ verified: boolean; paymentId: string }>(
     `${API_URL}/payments/verify`,
-    payload
+    payload,
+    { headers: getAnyAuthHeaders() }
   );
   return res.data;
 };

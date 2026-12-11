@@ -8,7 +8,9 @@ const {
   deleteProduct
 } = require('../controllers/productController');
 const { getProductReviews, createProductReview } = require('../controllers/reviewController');
-const { protect, optionalAuth, adminOnly } = require('../middleware/authMiddleware');
+const { protect, optionalAuth, adminOnly, authRateLimit } = require('../middleware/authMiddleware');
+
+const reviewLimiter = authRateLimit({ windowMs: 15 * 60 * 1000, max: 30 });
 
 router.route('/')
   .get(getProducts)
@@ -16,7 +18,7 @@ router.route('/')
 
 router.route('/:id/reviews')
   .get(getProductReviews)
-  .post(optionalAuth, createProductReview);
+  .post(reviewLimiter, optionalAuth, createProductReview);
 
 router.route('/:id')
   .get(getProductById)

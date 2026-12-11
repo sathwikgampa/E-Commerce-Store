@@ -20,6 +20,14 @@ const verifyUnsubscribeToken = (token) => {
   return Buffer.from(payload, 'base64url').toString('utf8');
 };
 
+const escapeHtml = (value) =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 const getClientOrigin = () => {
   const configured =
     process.env.CLIENT_URL ||
@@ -72,7 +80,7 @@ const sendOrderConfirmationEmail = async ({ to, order, emailOptOut = false }) =>
   if (transporter && isEmailRecipient) {
     try {
       const itemsHtml = (order.items || [])
-        .map((it) => `<li>${it.quantity} × ${it.title} — ₹${it.price * it.quantity}</li>`)
+        .map((it) => `<li>${Number(it.quantity) || 1} × ${escapeHtml(it.title)} — ₹${Number(it.price) * Number(it.quantity)}</li>`)
         .join('');
 
       await transporter.sendMail({
@@ -82,18 +90,18 @@ const sendOrderConfirmationEmail = async ({ to, order, emailOptOut = false }) =>
           'List-Unsubscribe': `<${unsubscribeUrl}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
         },
-        subject: `Order Confirmed #${orderRef} — Sri Thirumala Store`,
+        subject: `Order Confirmed #${escapeHtml(orderRef)} — Sri Thirumala Store`,
         html: `
-          <h2>Thank you for your order, ${order.name}!</h2>
-          <p>Order Reference: <strong>#${orderRef}</strong></p>
-          ${order.pickupVerificationCode ? `<p>Pickup Code: <strong>${order.pickupVerificationCode}</strong></p>` : ''}
+          <h2>Thank you for your order, ${escapeHtml(order.name)}!</h2>
+          <p>Order Reference: <strong>#${escapeHtml(orderRef)}</strong></p>
+          ${order.pickupVerificationCode ? `<p>Pickup Code: <strong>${escapeHtml(order.pickupVerificationCode)}</strong></p>` : ''}
           <ul>${itemsHtml}</ul>
-          <p><strong>Total: ₹${order.totalAmount}</strong> (${order.paymentMethod || 'COD'})</p>
+          <p><strong>Total: ₹${Number(order.totalAmount)}</strong> (${escapeHtml(order.paymentMethod || 'COD')})</p>
           <p>Sri Thirumala Book &amp; Stationery Store, Station Road, Kamareddy.</p>
           <hr />
           <p style="font-size:12px;color:#555;">
             Do not want to receive email updates from us?
-            <a href="${unsubscribeUrl}">Unsubscribe or manage email preferences</a>.
+            <a href="${escapeHtml(unsubscribeUrl)}">Unsubscribe or manage email preferences</a>.
           </p>
         `
       });
@@ -121,7 +129,7 @@ const sendLowStockNotification = async ({ products }) => {
   if (transporter && adminEmail && products.length > 0) {
     try {
       const rows = products
-        .map((p) => `<li>${p.title} — ${p.stockQuantity ?? 0} left (threshold ${p.lowStockThreshold ?? 10})</li>`)
+        .map((p) => `<li>${escapeHtml(p.title)} — ${Number(p.stockQuantity ?? 0)} left (threshold ${Number(p.lowStockThreshold ?? 10)})</li>`)
         .join('');
       await transporter.sendMail({
         from: process.env.SMTP_FROM || `"Sri Thirumala Alerts" <${process.env.SMTP_USER}>`,
@@ -152,9 +160,9 @@ const sendPasswordResetEmail = async ({ to, name, resetToken }) => {
         subject: 'Reset your password — Sri Thirumala Store',
         html: `
           <h2>Password Reset Request</h2>
-          <p>Hi ${name || 'Customer'},</p>
+          <p>Hi ${escapeHtml(name || 'Customer')},</p>
           <p>We received a request to reset your Sri Thirumala Store password. This link expires in 30 minutes:</p>
-          <p><a href="${resetUrl}">Reset Password</a></p>
+          <p><a href="${escapeHtml(resetUrl)}">Reset Password</a></p>
           <p>If you did not request this, you can safely ignore this email.</p>
         `
       });

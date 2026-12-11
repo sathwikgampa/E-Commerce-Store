@@ -114,20 +114,24 @@ const createOrder = async (req, res) => {
             productDoc = await Product.findOne({ title: item.title }).session(session);
           }
 
+          if (!productDoc) {
+            const unknownErr = new Error(`Product "${item.title || itemRef || 'unknown'}" was not found in the store catalog`);
+            unknownErr.statusCode = 400;
+            throw unknownErr;
+          }
+
           const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-          const authoritativePrice = productDoc ? productDoc.price : Math.max(0, Number(item.price) || 0);
+          const authoritativePrice = Number(productDoc.price);
 
           verifiedItems.push({
-            ...(productDoc ? { product: productDoc._id } : {}),
-            title: productDoc ? productDoc.title : item.title,
+            product: productDoc._id,
+            title: productDoc.title,
             price: authoritativePrice,
             quantity: qty,
             ...(item.image ? { image: item.image } : {})
           });
 
-          if (productDoc) {
-            stockAdjustments.push({ productDoc, qty, authoritativePrice });
-          }
+          stockAdjustments.push({ productDoc, qty, authoritativePrice });
         }
 
         const orderCode = generateOrderId();
@@ -239,22 +243,32 @@ const createOrder = async (req, res) => {
       return res.status(201).json(savedOrder);
     }
 
-    // In-memory fallback (enforce stock check and deduct stock against fallback catalog)
+    // In-memory fallback (enforce catalog match, stock check, and authoritative server pricing)
     const fallbackDeductions = [];
+    const verifiedFallbackItems = [];
     for (const item of items) {
       const itemRef = item.product || item.productId;
       const matched = inMemoryProducts.find(
         (p) => (itemRef && (p._id === String(itemRef) || p.slug === String(itemRef))) || (item.title && p.title === item.title)
       );
-      if (matched) {
-        const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
-        const available = matched.inStock ? (matched.stockQuantity ?? 0) : 0;
-        if (available < qty) {
-          return res.status(400).json({ message: `Insufficient stock for "${matched.title}"` });
-        }
-        fallbackDeductions.push({ matched, qty });
+      if (!matched) {
+        return res.status(400).json({ message: `Product "${item.title || itemRef || 'unknown'}" was not found in the store catalog` });
       }
+      const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+      const available = matched.inStock ? (matched.stockQuantity ?? 0) : 0;
+      if (available < qty) {
+        return res.status(400).json({ message: `Insufficient stock for "${matched.title}"` });
+      }
+      fallbackDeductions.push({ matched, qty });
+      verifiedFallbackItems.push({
+        product: matched._id,
+        title: matched.title,
+        price: Number(matched.price),
+        quantity: qty
+      });
     }
+
+    const fallbackPricing = computeServerTotals(verifiedFallbackItems, couponCode, resolvedDelivery);
 
     for (const { matched, qty } of fallbackDeductions) {
       matched.stockQuantity = Math.max(0, (matched.stockQuantity ?? 0) - qty);
@@ -271,6 +285,11 @@ const createOrder = async (req, res) => {
       user: rawUserId,
       userSnapshot,
       transactionId: fallbackTxnRef,
+      items: verifiedFallbackItems,
+      couponCode: fallbackPricing.couponCode,
+      discountAmount: fallbackPricing.discountAmount,
+      deliveryFee: fallbackPricing.deliveryFee,
+      totalAmount: fallbackPricing.totalAmount,
       status: 'Pending',
       createdAt: new Date().toISOString(),
       pickupVerificationCode: Math.floor(1000 + Math.random() * 9000).toString()
@@ -283,7 +302,7 @@ const createOrder = async (req, res) => {
       userSnapshot,
       orderId: fallbackOrderId,
       orderCode: fallbackOrderId,
-      amount: totalAmount,
+      amount: fallbackPricing.totalAmount,
       currency: 'INR',
       type: resolvedMethod === 'COD' ? 'COD_COLLECTION' : 'PAYMENT',
       paymentMethod: resolvedMethod,
