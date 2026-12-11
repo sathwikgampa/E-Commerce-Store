@@ -165,6 +165,12 @@ const loginUser = async (req, res) => {
   }
 };
 
+const safeStringEqual = (a, b) => {
+  const hashA = crypto.createHash('sha256').update(String(a || '')).digest();
+  const hashB = crypto.createHash('sha256').update(String(b || '')).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+};
+
 // @desc    Admin Portal Login
 // @route   POST /api/auth/admin-login
 // @access  Public
@@ -175,11 +181,11 @@ const adminLogin = async (req, res) => {
     const envEmail = process.env.ADMIN_EMAIL;
     const envPassword = process.env.ADMIN_PASSWORD;
 
-    // Check configured environment credentials from backend/.env
+    // Check configured environment credentials from backend/.env using constant-time comparison
     const validEnvCredentials =
-      Boolean(envEmail && envPassword) &&
-      email?.trim().toLowerCase() === envEmail.trim().toLowerCase() &&
-      password === envPassword;
+      Boolean(envEmail && envPassword && typeof password === 'string') &&
+      String(email || '').trim().toLowerCase() === envEmail.trim().toLowerCase() &&
+      safeStringEqual(password, envPassword);
 
     if (validEnvCredentials) {
       const token = generateToken('admin-primary', 'admin');

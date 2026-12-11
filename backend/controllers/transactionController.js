@@ -13,7 +13,10 @@ const addInMemoryTransaction = (txn) => {
 // @access  Admin / Public (scoped via query params)
 const getTransactions = async (req, res) => {
   try {
-    const { userId, status, paymentMethod, type } = req.query;
+    const status = typeof req.query.status === 'string' ? req.query.status : '';
+    const paymentMethod = typeof req.query.paymentMethod === 'string' ? req.query.paymentMethod : '';
+    const type = typeof req.query.type === 'string' ? req.query.type : '';
+    const userId = typeof req.query.userId === 'string' ? req.query.userId : '';
     const isAdmin = req.user?.role === 'admin';
     const currentUserId = req.user?._id || req.user?.id;
     const scopedUserId = isAdmin ? userId : currentUserId;

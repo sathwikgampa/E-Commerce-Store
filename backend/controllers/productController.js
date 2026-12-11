@@ -255,30 +255,35 @@ const initialProducts = [
 
 let inMemoryProducts = [...initialProducts];
 
+const escapeRegex = (val) => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // @desc    Fetch all products with optional search & filter
 // @route   GET /api/products
 // @access  Public
 const getProducts = async (req, res) => {
   try {
-    const { category, search, inStock } = req.query;
+    const rawCategory = typeof req.query.category === 'string' ? req.query.category.trim() : '';
+    const rawSearch = typeof req.query.search === 'string' ? req.query.search.trim().slice(0, 100) : '';
+    const rawInStock = typeof req.query.inStock === 'string' ? req.query.inStock : undefined;
 
     if (mongoose.connection.readyState === 1) {
       const query = {};
 
-      if (category && category !== 'All') {
-        query.category = category;
+      if (rawCategory && rawCategory !== 'All') {
+        query.category = rawCategory;
       }
 
-      if (inStock !== undefined) {
-        query.inStock = inStock === 'true';
+      if (rawInStock !== undefined) {
+        query.inStock = rawInStock === 'true';
       }
 
-      if (search) {
+      if (rawSearch) {
+        const safePattern = escapeRegex(rawSearch);
         query.$or = [
-          { title: { $regex: search, $options: 'i' } },
-          { author: { $regex: search, $options: 'i' } },
-          { publisher: { $regex: search, $options: 'i' } },
-          { isbn: { $regex: search, $options: 'i' } }
+          { title: { $regex: safePattern, $options: 'i' } },
+          { author: { $regex: safePattern, $options: 'i' } },
+          { publisher: { $regex: safePattern, $options: 'i' } },
+          { isbn: { $regex: safePattern, $options: 'i' } }
         ];
       }
 
@@ -288,11 +293,11 @@ const getProducts = async (req, res) => {
 
     // In-memory fallback
     let filtered = [...inMemoryProducts];
-    if (category && category !== 'All') {
-      filtered = filtered.filter((p) => p.category.toLowerCase() === category.toLowerCase());
+    if (rawCategory && rawCategory !== 'All') {
+      filtered = filtered.filter((p) => p.category.toLowerCase() === rawCategory.toLowerCase());
     }
-    if (search) {
-      const s = search.toLowerCase();
+    if (rawSearch) {
+      const s = rawSearch.toLowerCase();
       filtered = filtered.filter(
         (p) =>
           p.title?.toLowerCase().includes(s) ||
