@@ -3,6 +3,7 @@ import axios from 'axios';
 import { Product, Order, ProductReview, PaymentTransaction, AdminUserRecord, DataDeletionRequestItem } from '../types';
 import { API_URL, API_ORIGIN } from '../config/api';
 import { getAdminAuthHeaders, getCustomerAuthHeaders, getAnyAuthHeaders, isCustomerAuthenticated } from '../config/userAuth';
+import { compressProductImage } from '../lib/imageCompression';
 
 // High-fidelity fallback catalog representing Sri Thirumala's regional and academic catalog
 export const FALLBACK_PRODUCTS: Product[] = [
@@ -318,7 +319,7 @@ export const useProducts = () => {
         return FALLBACK_PRODUCTS;
       }
     },
-    staleTime: 5 * 60 * 1000, // 5 minutes
+    staleTime: 30 * 1000, // keep storefront catalog responsive to admin updates
   });
 };
 
@@ -369,11 +370,20 @@ export const useDeleteProduct = () => {
   });
 };
 
+export interface UploadedProductImage {
+  imageUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  width: number;
+  height: number;
+}
+
 export const useUploadProductImage = () => {
-  return useMutation({
+  return useMutation<UploadedProductImage, Error, File>({
     mutationFn: async (file: File) => {
+      const compressed = await compressProductImage(file);
       const formData = new FormData();
-      formData.append('image', file);
+      formData.append('image', compressed.file);
       const response = await axios.post<{ imageUrl: string }>(`${API_URL}/upload`, formData, {
         headers: {
           ...getAdminAuthHeaders(),
@@ -381,7 +391,14 @@ export const useUploadProductImage = () => {
         },
       });
       const raw = response.data.imageUrl;
-      return raw.startsWith('http') ? raw : `${API_ORIGIN}${raw}`;
+      const imageUrl = raw.startsWith('http') ? raw : `${API_ORIGIN}${raw}`;
+      return {
+        imageUrl,
+        originalBytes: compressed.originalBytes,
+        compressedBytes: compressed.compressedBytes,
+        width: compressed.width,
+        height: compressed.height,
+      };
     },
   });
 };

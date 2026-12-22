@@ -22,7 +22,7 @@ function checkFileType(file, cb) {
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+  limits: { fileSize: 15 * 1024 * 1024 }, // 15 MB max raw photo upload
   fileFilter(req, file, cb) {
     checkFileType(file, cb);
   }
@@ -64,7 +64,8 @@ const persistProductImage = async (file) => {
     const apiSecret = process.env.CLOUDINARY_API_SECRET.trim();
     const timestamp = Math.floor(Date.now() / 1000);
     const folder = 'srithirumala/products';
-    const signaturePayload = `folder=${folder}&timestamp=${timestamp}${apiSecret}`;
+    const transformation = 'c_limit,w_1200,h_1200,q_auto:good,f_auto';
+    const signaturePayload = `folder=${folder}&timestamp=${timestamp}&transformation=${transformation}${apiSecret}`;
     const signature = crypto.createHash('sha1').update(signaturePayload).digest('hex');
 
     const formData = new FormData();
@@ -72,6 +73,7 @@ const persistProductImage = async (file) => {
     formData.append('api_key', apiKey);
     formData.append('timestamp', String(timestamp));
     formData.append('folder', folder);
+    formData.append('transformation', transformation);
     formData.append('signature', signature);
 
     const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {

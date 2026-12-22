@@ -365,6 +365,25 @@ const HomePage: React.FC = () => {
               ))}
             </div>
           )}
+
+          {products.length > 0 && (
+            <div className="mt-14 border-t border-slate-200/80 pt-12">
+              <div className="flex items-end justify-between mb-8">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-store-primary block mb-2">Fresh on the Shelves</span>
+                  <h2 className="text-xl sm:text-2xl font-black text-[#1A1A2E] leading-tight">Store Catalog</h2>
+                </div>
+                <Link to="/books" className="shrink-0 text-xs font-bold text-slate-500 hover:text-store-primary transition flex items-center gap-1 border-b border-slate-300 pb-0.5 hover:border-store-primary">
+                  Browse All ({products.length}) <ArrowUpRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+                {products.slice(0, 8).map((product) => (
+                  <ProductCard key={`catalog-${product._id}`} product={product} onQuickView={openQuickView} />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

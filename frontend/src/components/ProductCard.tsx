@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Eye, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { Product } from '../types';
-import useCartStore from '../store/cartStore';
+import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { RatingStars } from './ui/RatingStars';
@@ -51,6 +51,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
 
   const discount = discountPercent(product);
   const badge = merchBadge(product);
+  const available = product.inStock && getProductMaxStock(product) > 0;
   const href = `/book/${product._id}`;
 
   const handleAdd = () => {
@@ -101,8 +102,8 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
     <button
       type="button"
       onClick={handleAdd}
-      disabled={!product.inStock}
-      aria-label={product.inStock ? `Add ${product.title} to cart` : `${product.title} is out of stock`}
+      disabled={!available}
+      aria-label={available ? `Add ${product.title} to cart` : `${product.title} is out of stock`}
       className={cn(
         'inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-semibold transition-colors',
         'bg-store-charcoal text-white hover:bg-store-primary disabled:cursor-not-allowed disabled:bg-store-muted disabled:text-store-charcoal-light',
@@ -110,7 +111,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
       )}
     >
       <ShoppingBag className="h-4 w-4" aria-hidden="true" />
-      <span className={layout === 'grid' ? 'max-[380px]:sr-only' : ''}>{product.inStock ? 'Add' : 'Sold out'}</span>
+      <span className={layout === 'grid' ? 'max-[380px]:sr-only' : ''}>{available ? 'Add' : 'Out of Stock'}</span>
     </button>
   );
 
@@ -145,7 +146,15 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
               {priceBlock}
               <div className="flex items-center gap-3">
                 <RatingStars rating={product.rating} />
-                {!product.inStock && <span className="text-xs font-medium text-rose-700">Out of stock</span>}
+                {available ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                    In Stock
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                    Out of Stock
+                  </span>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-2">
@@ -174,18 +183,23 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
           <ProductCover
             product={product}
             priority={priority}
-            className={cn('transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]', !product.inStock && 'opacity-60')}
+            className={cn('transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.03]', !available && 'opacity-60')}
           />
         </Link>
 
         <div className="pointer-events-none absolute left-3 top-3 flex max-w-[calc(100%-4.5rem)] flex-col items-start gap-1.5">
-          {!product.inStock ? (
-            <span className="rounded-md bg-store-charcoal px-2 py-1 text-[11px] font-semibold text-white">Out of stock</span>
-          ) : badge ? (
-            <span className="truncate rounded-md bg-white/95 px-2 py-1 text-[11px] font-medium text-store-charcoal max-sm:hidden">
-              {badge}
-            </span>
-          ) : null}
+          {!available ? (
+            <span className="rounded-md bg-store-charcoal px-2 py-1 text-[11px] font-semibold text-white">Out of Stock</span>
+          ) : (
+            <>
+              <span className="rounded-md bg-emerald-600/95 px-2 py-0.5 text-[10px] font-semibold text-white">In Stock</span>
+              {badge && (
+                <span className="truncate rounded-md bg-white/95 px-2 py-1 text-[11px] font-medium text-store-charcoal max-sm:hidden">
+                  {badge}
+                </span>
+              )}
+            </>
+          )}
         </div>
 
         <div className="absolute right-2 top-2">{wishlistButton}</div>

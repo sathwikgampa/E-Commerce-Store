@@ -9,9 +9,11 @@ import {
   Heart,
   Home,
   Lock,
+  LogIn,
   Menu,
   Phone,
   Search,
+  ShieldCheck,
   ShoppingBag,
   Store,
   User,
@@ -20,6 +22,8 @@ import {
 import useCartStore from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
 import { useProducts } from '../api/queries';
+import { isCustomerAuthenticated, getUserProfile } from '../config/userAuth';
+import { isAdminAuthenticated, getAdminEmail } from '../config/adminAuth';
 import {
   CATEGORY_NOTES,
   STORE,
@@ -226,6 +230,10 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
   const { data: products = [] } = useProducts();
   const categories = useMemo(() => summarizeCategories(products), [products]);
   const location = useLocation();
+  const customerLoggedIn = isCustomerAuthenticated();
+  const customerProfile = customerLoggedIn ? getUserProfile() : null;
+  const adminLoggedIn = isAdminAuthenticated();
+  const adminEmail = adminLoggedIn ? getAdminEmail() : '';
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [focusMobileSearch, setFocusMobileSearch] = useState(false);
@@ -394,9 +402,9 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
             </ul>
           </nav>
 
-          <NavSearch className="ml-auto hidden w-full max-w-sm md:block lg:max-w-[22rem]" />
+          <NavSearch className="ml-auto hidden w-full max-w-sm md:block lg:max-w-[16rem] xl:max-w-[21rem]" />
 
-          <div className="ml-auto flex items-center gap-0.5 md:ml-0">
+          <div className="ml-auto flex items-center gap-1 md:ml-0">
             <button
               type="button"
               onClick={() => {
@@ -427,6 +435,86 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
               <ShoppingBag className="h-[19px] w-[19px]" strokeWidth={1.75} aria-hidden="true" />
               <CountBadge count={cartCount} />
             </Link>
+
+            <DropdownMenu.Root modal={false}>
+              <DropdownMenu.Trigger
+                className={cn(
+                  'ml-1.5 hidden h-10 shrink-0 items-center gap-1.5 rounded-full bg-store-primary px-3.5 text-[13px] font-semibold text-white shadow-warm-sm transition-colors hover:bg-store-primary-dark data-[state=open]:bg-store-primary-dark sm:inline-flex',
+                  ring
+                )}
+                aria-label="Login options for user and admin"
+              >
+                <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{customerLoggedIn ? customerProfile?.name?.split(' ')[0] || 'User' : adminLoggedIn ? 'Admin' : 'Login'}</span>
+                <ChevronDown
+                  className="h-3.5 w-3.5 shrink-0 transition-transform duration-150 [[data-state=open]_&]:rotate-180"
+                  aria-hidden="true"
+                />
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content
+                  align="end"
+                  sideOffset={10}
+                  className="storefront z-50 w-72 rounded-xl border border-store-line bg-white p-2 shadow-pop animate-fade-up"
+                >
+                  <p className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-store-charcoal-light">
+                    Login portals
+                  </p>
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      to={customerLoggedIn ? '/account' : '/login'}
+                      className="flex items-start gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors data-[highlighted]:bg-store-accent"
+                    >
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-store-primary-subtle text-store-primary">
+                        <User className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2 text-sm font-semibold text-store-charcoal">
+                          {customerLoggedIn ? 'User Account' : 'User Login'}
+                          {customerLoggedIn && (
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                              Signed in
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-store-charcoal-light">
+                          {customerLoggedIn && customerProfile?.email
+                            ? customerProfile.email
+                            : 'For customers · Orders, wishlist & checkout'}
+                        </span>
+                      </span>
+                    </Link>
+                  </DropdownMenu.Item>
+                  <DropdownMenu.Separator className="my-1 h-px bg-store-line" />
+                  <DropdownMenu.Item asChild>
+                    <Link
+                      to={adminLoggedIn ? '/admin' : '/admin/login'}
+                      className="flex items-start gap-3 rounded-lg px-3 py-2.5 outline-none transition-colors data-[highlighted]:bg-store-accent"
+                    >
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-navy-soft text-navy">
+                        <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2 text-sm font-semibold text-store-charcoal">
+                          {adminLoggedIn ? 'Admin Dashboard' : 'Admin Login'}
+                          {adminLoggedIn && (
+                            <span className="rounded-full bg-navy-soft px-2 py-0.5 text-[10px] font-semibold text-navy">
+                              Active
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-0.5 block text-xs leading-snug text-store-charcoal-light">
+                          {adminLoggedIn && adminEmail
+                            ? adminEmail
+                            : 'For store staff · Inventory, orders & pickups'}
+                        </span>
+                      </span>
+                    </Link>
+                  </DropdownMenu.Item>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+
             <button
               type="button"
               onClick={() => {
@@ -490,7 +578,53 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
               </>
             )}
 
-            <div className="mt-7 space-y-3 border-t border-store-line pt-6 text-sm">
+            <div className="mt-7 space-y-2.5 border-t border-store-line pt-6">
+              <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-store-charcoal-light">
+                Login portals
+              </p>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <Link
+                  to={customerLoggedIn ? '/account' : '/login'}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border border-store-line bg-white px-3.5 py-3 transition-colors hover:bg-store-accent-dark',
+                    ring
+                  )}
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-store-primary-subtle text-store-primary">
+                    <User className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-store-charcoal">
+                      {customerLoggedIn ? 'User Account' : 'User Login'}
+                    </span>
+                    <span className="block truncate text-xs text-store-charcoal-light">
+                      Customers · Orders &amp; wishlist
+                    </span>
+                  </span>
+                </Link>
+                <Link
+                  to={adminLoggedIn ? '/admin' : '/admin/login'}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl border border-store-line bg-white px-3.5 py-3 transition-colors hover:bg-store-accent-dark',
+                    ring
+                  )}
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-soft text-navy">
+                    <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-store-charcoal">
+                      {adminLoggedIn ? 'Admin Dashboard' : 'Admin Login'}
+                    </span>
+                    <span className="block truncate text-xs text-store-charcoal-light">
+                      Staff · Inventory &amp; pickups
+                    </span>
+                  </span>
+                </Link>
+              </div>
+            </div>
+
+            <div className="mt-6 space-y-3 border-t border-store-line pt-6 text-sm">
               <a href={STORE.phoneHref} className="flex items-center gap-2 py-1 text-store-charcoal-light">
                 <Phone className="h-4 w-4" aria-hidden="true" /> {STORE.phoneDisplay} · {STORE.hours}
               </a>

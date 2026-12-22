@@ -254,6 +254,24 @@ const initialProducts = [
 ];
 
 let inMemoryProducts = [...initialProducts];
+let seedPromise = null;
+
+const ensureInitialCatalogSeeded = async () => {
+  if (mongoose.connection.readyState !== 1) return;
+  const count = await Product.countDocuments();
+  if (count > 0) return;
+  if (!seedPromise) {
+    seedPromise = Product.insertMany(
+      initialProducts.map(({ _id: slug, ...fields }) => ({ ...fields, slug })),
+      { ordered: false }
+    )
+      .catch(() => {})
+      .finally(() => {
+        seedPromise = null;
+      });
+  }
+  await seedPromise;
+};
 
 const escapeRegex = (val) => String(val).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -267,6 +285,7 @@ const getProducts = async (req, res) => {
     const rawInStock = typeof req.query.inStock === 'string' ? req.query.inStock : undefined;
 
     if (mongoose.connection.readyState === 1) {
+      await ensureInitialCatalogSeeded();
       const query = {};
 
       if (rawCategory && rawCategory !== 'All') {
@@ -288,7 +307,7 @@ const getProducts = async (req, res) => {
       }
 
       const products = await Product.find(query).sort({ createdAt: -1 });
-      return res.json(products.length > 0 ? products : inMemoryProducts);
+      return res.json(products);
     }
 
     // In-memory fallback
@@ -376,7 +395,33 @@ const pickProductFields = (body = {}) => {
 const createProduct = async (req, res) => {
   try {
     const payload = pickProductFields(req.body);
+    const title = String(payload.title || '').trim();
+    const price = Number(payload.price);
+    const image = String(payload.image || '').trim();
+
+    if (!title) {
+      return res.status(400).json({ message: 'Product name is required' });
+    }
+    if (!Number.isFinite(price) || price <= 0) {
+      return res.status(400).json({ message: 'Price per unit must be greater than 0' });
+    }
+    if (!image) {
+      return res.status(400).json({ message: 'Product image is required' });
+    }
+
+    payload.title = title;
+    payload.price = price;
+    payload.image = image;
+    payload.author = String(payload.author || '').trim() || 'Sri Thirumala';
+    payload.category = String(payload.category || '').trim() || 'Textbooks';
+    payload.inStock = payload.inStock !== undefined ? Boolean(payload.inStock) : true;
+    payload.slug = String(payload.slug || '').trim() || `prod-${Date.now()}`;
+    if (payload.stockQuantity === undefined) {
+      payload.stockQuantity = payload.inStock ? 50 : 0;
+    }
+
     if (mongoose.connection.readyState === 1) {
+      await ensureInitialCatalogSeeded();
       const product = new Product(payload);
       const saved = await product.save();
       return res.status(201).json(saved);
@@ -384,7 +429,7 @@ const createProduct = async (req, res) => {
 
     const newProduct = {
       ...payload,
-      _id: `prod-${Date.now()}`,
+      _id: payload.slug,
       createdAt: new Date().toISOString()
     };
     inMemoryProducts.unshift(newProduct);
@@ -402,17 +447,36 @@ const updateProduct = async (req, res) => {
     const { id } = req.params;
     const payload = pickProductFields(req.body);
 
+    if (payload.title !== undefined && !String(payload.title).trim()) {
+      return res.status(400).json({ message: 'Product name cannot be empty' });
+    }
+    if (payload.price !== undefined && (!Number.isFinite(Number(payload.price)) || Number(payload.price) <= 0)) {
+      return res.status(400).json({ message: 'Price per unit must be greater than 0' });
+    }
+
     if (mongoose.connection.readyState === 1) {
+      await ensureInitialCatalogSeeded();
+      const existing = mongoose.Types.ObjectId.isValid(id)
+        ? await Product.findById(id)
+        : await Product.findOne({ slug: id });
+      if (!existing) {
+        return res.status(404).json({ message: 'Product not found' });
+      }
+      if (payload.inStock === true && payload.stockQuantity === undefined && (existing.stockQuantity ?? 0) <= 0) {
+        payload.stockQuantity = 25;
+      }
       const opts = { returnDocument: 'after', runValidators: true };
-      const updated = mongoose.Types.ObjectId.isValid(id)
-        ? await Product.findByIdAndUpdate(id, payload, opts)
-        : await Product.findOneAndUpdate({ slug: id }, payload, opts);
+      const updated = await Product.findByIdAndUpdate(existing._id, payload, opts);
       if (updated) return res.json(updated);
     }
 
     const index = inMemoryProducts.findIndex((p) => p._id.toString() === id || p.slug === id);
     if (index !== -1) {
-      inMemoryProducts[index] = { ...inMemoryProducts[index], ...payload };
+      const current = inMemoryProducts[index];
+      if (payload.inStock === true && payload.stockQuantity === undefined && (current.stockQuantity ?? 0) <= 0) {
+        payload.stockQuantity = 25;
+      }
+      inMemoryProducts[index] = { ...current, ...payload };
       return res.json(inMemoryProducts[index]);
     }
 
@@ -430,15 +494,21 @@ const deleteProduct = async (req, res) => {
     const { id } = req.params;
 
     if (mongoose.connection.readyState === 1) {
-      if (mongoose.Types.ObjectId.isValid(id)) {
-        await Product.findByIdAndDelete(id);
-      } else {
-        await Product.findOneAndDelete({ slug: id });
+      await ensureInitialCatalogSeeded();
+      const deleted = mongoose.Types.ObjectId.isValid(id)
+        ? await Product.findByIdAndDelete(id)
+        : await Product.findOneAndDelete({ slug: id });
+      if (!deleted) {
+        return res.status(404).json({ message: 'Product not found' });
       }
       return res.json({ message: 'Product deleted successfully' });
     }
 
-    inMemoryProducts = inMemoryProducts.filter((p) => p._id.toString() !== id);
+    const prevLen = inMemoryProducts.length;
+    inMemoryProducts = inMemoryProducts.filter((p) => p._id.toString() !== id && p.slug !== id);
+    if (inMemoryProducts.length === prevLen) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
     res.json({ message: 'Product removed from catalog' });
   } catch (error) {
     res.status(500).json({ message: error.message });

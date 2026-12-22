@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate, Link, Navigate, useLocation } from 'react-router-dom';
+import axios from 'axios';
 import { toast } from 'sonner';
 import { AlertCircle, ArrowLeft, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { VenkateshwaraNamamIcon } from '../../components/icons/VenkateshwaraIcons';
 import { loginAdmin, isAdminAuthenticated } from '../../config/adminAuth';
+import { API_URL } from '../../config/api';
 import { Field, Input } from '../../components/ui/Field';
 import { Button } from '../../components/ui/Button';
 
@@ -33,8 +35,20 @@ const AdminLogin: React.FC = () => {
       await loginAdmin(username, password);
       toast.success('Signed in');
       navigate(from, { replace: true });
-    } catch {
-      setAuthError('Those credentials are not recognised. Check the ID and password and try again.');
+    } catch (err: unknown) {
+      if (axios.isAxiosError(err)) {
+        if (!err.response) {
+          setAuthError(`Cannot reach the backend server (${API_URL}). Start the backend server and try again.`);
+        } else if (err.response.status === 429) {
+          setAuthError(err.response.data?.message || 'Too many login attempts. Please wait and try again.');
+        } else if (err.response.status >= 500) {
+          setAuthError(err.response.data?.message || 'Server error while signing in. Check the backend logs.');
+        } else {
+          setAuthError(err.response.data?.message || 'Those credentials are not recognised. Check the email and password and try again.');
+        }
+      } else {
+        setAuthError(err instanceof Error ? err.message : 'Could not complete sign in.');
+      }
       setIsLoading(false);
     }
   };
@@ -68,9 +82,9 @@ const AdminLogin: React.FC = () => {
           )}
 
           <form onSubmit={handleLogin} noValidate className="mt-5 space-y-4">
-            <Field label="Administrator ID or email">
+            <Field label="Administrator email">
               {(a) => (
-                <Input {...a} autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} aria-invalid={!!authError || undefined} />
+                <Input {...a} type="email" autoComplete="username" placeholder="admin@srithirumala.com" value={username} onChange={(e) => setUsername(e.target.value)} aria-invalid={!!authError || undefined} />
               )}
             </Field>
             <Field label="Password">

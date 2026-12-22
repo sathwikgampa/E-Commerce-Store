@@ -5,6 +5,7 @@ const jwt = require('jsonwebtoken');
 
 const { generateToken, getJwtSecret, generateOrderId } = require('../utils/helpers');
 const { persistProductImage } = require('../middleware/uploadMiddleware');
+const { createProduct, updateProduct, deleteProduct, getProducts } = require('../controllers/productController');
 const {
   registerUser,
   loginUser,
@@ -538,5 +539,58 @@ describe('Payments & Email Service', () => {
         }),
       /Invalid image binary content/i
     );
+  });
+});
+
+describe('Self-Service Product Management API', () => {
+  it('validates required fields, creates, toggles stock, updates, and deletes a product', async () => {
+    const missingImg = mockRes();
+    await createProduct({ body: { title: 'Test Book', price: 120, image: '' } }, missingImg);
+    assert.equal(missingImg.statusCode, 400);
+
+    const badPrice = mockRes();
+    await createProduct({ body: { title: 'Test Book', price: 0, image: '/uploads/test.webp' } }, badPrice);
+    assert.equal(badPrice.statusCode, 400);
+
+    const createdRes = mockRes();
+    await createProduct(
+      {
+        body: {
+          title: 'Organic Chemistry Volume 1',
+          price: 340,
+          image: '/uploads/chem-vol1.webp',
+          inStock: false
+        }
+      },
+      createdRes
+    );
+    assert.equal(createdRes.statusCode, 201);
+    assert.equal(createdRes.body.title, 'Organic Chemistry Volume 1');
+    assert.equal(createdRes.body.inStock, false);
+    assert.equal(createdRes.body.stockQuantity, 0);
+
+    const id = createdRes.body._id;
+
+    // Toggle back to In Stock -> bumps stockQuantity from 0 so users can buy it
+    const toggleRes = mockRes();
+    await updateProduct({ params: { id }, body: { inStock: true } }, toggleRes);
+    assert.equal(toggleRes.statusCode, 200);
+    assert.equal(toggleRes.body.inStock, true);
+    assert.ok(toggleRes.body.stockQuantity > 0);
+
+    // Appears in public product list
+    const listRes = mockRes();
+    await getProducts({ query: {} }, listRes);
+    assert.equal(listRes.statusCode, 200);
+    assert.ok(listRes.body.some((p) => p._id === id));
+
+    // Delete removes it cleanly
+    const delRes = mockRes();
+    await deleteProduct({ params: { id } }, delRes);
+    assert.equal(delRes.statusCode, 200);
+
+    const afterDelRes = mockRes();
+    await getProducts({ query: {} }, afterDelRes);
+    assert.equal(afterDelRes.body.some((p) => p._id === id), false);
   });
 });
