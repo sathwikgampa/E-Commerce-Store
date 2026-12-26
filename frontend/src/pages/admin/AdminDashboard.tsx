@@ -11,6 +11,7 @@ import { Order, Product } from '../../types';
 import { AdminViewId } from '../../types/adminOps';
 import { PageHeader } from '../../components/admin/AdminUI';
 import { Button } from '../../components/ui/Button';
+import { GlideTabs, MagneticWrapper } from '../../components/ui/MotionPrimitives';
 import ProductDrawer from '../../components/admin/ProductDrawer';
 import OrderDrawer from '../../components/admin/OrderDrawer';
 import OverviewView from './views/OverviewView';
@@ -18,7 +19,6 @@ import CatalogView, { CatalogSavedTab } from './views/CatalogView';
 import InventoryControlView from './views/InventoryControlView';
 import OrdersReturnsView, { OrderSavedTab } from './views/OrdersReturnsView';
 import CustomersAuditView from './views/CustomersAuditView';
-import { cn } from '../../lib/utils';
 
 const VIEW_TABS: { id: AdminViewId; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
@@ -115,32 +115,35 @@ const AdminDashboard: React.FC = () => {
         title="Store Operations"
         description="Action-first workspace for catalog publishing, inventory control, fulfillment SLAs, and customer care."
         actions={
-          <Button variant="admin-primary" onClick={openAddProduct}>
-            <BookPlus className="h-4 w-4" aria-hidden="true" /> Add Product
-          </Button>
+          <MagneticWrapper>
+            <Button variant="admin-primary" onClick={openAddProduct}>
+              <BookPlus className="h-4 w-4" aria-hidden="true" /> Add Product
+            </Button>
+          </MagneticWrapper>
         }
       />
 
-      {/* Quick Module Switcher (mobile & desktop friendly) */}
-      <nav aria-label="Workspace modules" className="flex gap-1.5 overflow-x-auto rounded-xl border border-admin-line bg-white p-1.5 hide-scrollbar">
-        {VIEW_TABS.map(({ id, label, icon: Icon }) => {
-          const active = activeView === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => switchView(id)}
-              className={cn(
-                'inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3.5 text-[13px] font-medium transition-colors',
-                active ? 'bg-navy text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              )}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {label}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Quick Module Switcher with Tap Pill Glide */}
+      <div className="rounded-xl border border-admin-line bg-white p-1">
+        <GlideTabs
+          items={VIEW_TABS.map(({ id, label, icon: Icon }) => ({
+            id,
+            label: (
+              <span className="inline-flex items-center gap-2">
+                <Icon className="h-4 w-4" aria-hidden="true" />
+                {label}
+              </span>
+            ),
+          }))}
+          value={activeView}
+          onChange={(id) => switchView(id)}
+          ariaLabel="Workspace modules"
+          className="w-full bg-transparent p-0"
+          pillClassName="bg-navy shadow-sm"
+          activeTextClass="text-white"
+          inactiveTextClass="text-slate-600 hover:text-slate-900"
+        />
+      </div>
 
       {activeView === 'overview' && (
         <OverviewView

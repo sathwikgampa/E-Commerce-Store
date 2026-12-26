@@ -10,7 +10,8 @@ import { useSubmitOrder, usePaymentConfig, createRazorpayOrder, verifyRazorpayPa
 import { getUserProfile, isCustomerAuthenticated, logoutCustomer } from '../config/userAuth';
 import { Order } from '../types';
 import { Field, Input } from '../components/ui/Field';
-import { Button, buttonClasses } from '../components/ui/Button';
+import { buttonClasses } from '../components/ui/Button';
+import { ButtonToProgress } from '../components/ui/MotionPrimitives';
 import { ProductCover } from '../components/ProductCard';
 import { STORE, formatPrice } from '../components/landing/landingData';
 import {
@@ -565,9 +566,16 @@ const CheckoutPage: React.FC = () => {
               )}
             </div>
 
-            <Button type="submit" size="lg" fullWidth className="mt-5" isLoading={submitOrderMutation.isPending || isPayingOnline}>
-              {isPayingOnline ? 'Opening payment…' : submitOrderMutation.isPending ? 'Placing order…' : `Place order · ${formatPrice(totals.total)}`}
-            </Button>
+            <ButtonToProgress
+              type="submit"
+              size="lg"
+              fullWidth
+              className="mt-5"
+              isLoading={submitOrderMutation.isPending || isPayingOnline}
+              progressLabel={isPayingOnline ? 'Opening payment…' : 'Placing order…'}
+            >
+              {`Place order · ${formatPrice(totals.total)}`}
+            </ButtonToProgress>
             <p className="mt-3 text-center text-[12px] text-store-charcoal-light">
               Orders are confirmed by phone or WhatsApp before pickup or dispatch.
             </p>

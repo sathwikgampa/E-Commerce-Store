@@ -14,6 +14,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Badge } from '../components/ui/Badge';
 import { Button, buttonClasses } from '../components/ui/Button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../components/ui/Dialog';
+import { GlideTabs, HoldToConfirmButton } from '../components/ui/MotionPrimitives';
 import { STORE, formatPrice } from '../components/landing/landingData';
 import { cn } from '../lib/utils';
 
@@ -95,38 +96,31 @@ const UserDashboard: React.FC = () => {
         </dl>
       </header>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-[13rem_1fr] lg:gap-12">
-        <nav aria-label="Account sections">
-          <ul role="tablist" className="flex gap-1 overflow-x-auto hide-scrollbar lg:flex-col">
-            {tabs.map((t, idx) => (
-              <li key={t.id} className="shrink-0">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === t.id}
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-                      e.preventDefault();
-                      setTab(tabs[(idx + 1) % tabs.length].id);
-                    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-                      e.preventDefault();
-                      setTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
-                    }
-                  }}
-                  className={cn(
-                    'flex h-10 w-full items-center gap-2.5 rounded-lg px-3 text-[14px] font-medium transition-colors',
-                    tab === t.id ? 'bg-store-charcoal text-white' : 'text-store-charcoal-light hover:bg-store-accent-dark hover:text-store-charcoal'
-                  )}
-                >
-                  {t.icon}
-                  {t.label}
-                  {t.count !== undefined && t.count > 0 && <span className="ml-auto text-xs tabular opacity-75">{t.count}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </nav>
+      <div className="mt-8 space-y-6">
+        <GlideTabs
+          items={tabs.map((t) => ({
+            id: t.id,
+            label: (
+              <span className="inline-flex items-center gap-2">
+                {t.icon}
+                {t.label}
+              </span>
+            ),
+            badge:
+              t.count !== undefined && t.count > 0 ? (
+                <span className={cn('rounded-full px-1.5 text-xs tabular', tab === t.id ? 'bg-white/20 text-white' : 'bg-white text-store-charcoal-light')}>
+                  {t.count}
+                </span>
+              ) : undefined,
+          }))}
+          value={tab}
+          onChange={setTab}
+          ariaLabel="Account sections"
+          className="bg-store-accent-dark p-1"
+          pillClassName="bg-store-charcoal shadow-card"
+          activeTextClass="text-white"
+          inactiveTextClass="text-store-charcoal-light hover:text-store-charcoal"
+        />
 
         <section role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label} className="min-w-0">
           {tab === 'orders' &&
@@ -338,11 +332,11 @@ const UserDashboard: React.FC = () => {
             <Button type="button" variant="secondary" onClick={() => setDeleteDialogOpen(false)}>
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="danger"
+            <HoldToConfirmButton
+              label="Hold to delete account"
+              holdingLabel="Deleting account…"
               isLoading={isDeleting}
-              onClick={async () => {
+              onConfirm={async () => {
                 setIsDeleting(true);
                 try {
                   await deleteCustomerAccount();
@@ -358,9 +352,7 @@ const UserDashboard: React.FC = () => {
                   setIsDeleting(false);
                 }
               }}
-            >
-              Confirm deletion
-            </Button>
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -377,11 +369,11 @@ const UserDashboard: React.FC = () => {
             <Button type="button" variant="secondary" onClick={() => setCancelTarget(null)}>
               Keep order
             </Button>
-            <Button
-              type="button"
-              variant="danger"
+            <HoldToConfirmButton
+              label="Hold to cancel order"
+              holdingLabel="Cancelling order…"
               isLoading={cancelOrderMutation.isPending}
-              onClick={async () => {
+              onConfirm={async () => {
                 if (!cancelTarget?._id) return;
                 try {
                   await cancelOrderMutation.mutateAsync(cancelTarget._id);
@@ -394,9 +386,7 @@ const UserDashboard: React.FC = () => {
                   toast.error(msg || 'Could not cancel this order');
                 }
               }}
-            >
-              Confirm cancellation
-            </Button>
+            />
           </DialogFooter>
         </DialogContent>
       </Dialog>

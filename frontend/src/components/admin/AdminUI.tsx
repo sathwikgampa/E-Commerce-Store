@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { SquashToggleKnob } from '../ui/MotionPrimitives';
 
 // Shared building blocks for the data-dense portal, admin and inventory screens.
 
@@ -138,12 +139,7 @@ export const StockToggleSwitch: React.FC<{
         checked ? 'bg-emerald-600' : 'bg-slate-300'
       )}
     >
-      <span
-        className={cn(
-          'inline-block h-3.5 w-3.5 rounded-full bg-white shadow-sm transition-transform',
-          checked ? 'translate-x-[18px]' : 'translate-x-[3px]'
-        )}
-      />
+      <SquashToggleKnob checked={checked} />
     </span>
     <span className={cn('whitespace-nowrap font-medium', checked ? 'text-emerald-700' : 'text-rose-700')}>
       {checked ? 'In Stock' : 'Out of Stock'}

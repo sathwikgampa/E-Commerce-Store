@@ -10,6 +10,7 @@ import { formatBytes } from '../../lib/imageCompression';
 import { SlideDrawer, StockToggleSwitch, MonoTag, table } from './AdminUI';
 import { Button, buttonClasses } from '../ui/Button';
 import { Field, Input, Select, Textarea } from '../ui/Field';
+import { ButtonToProgress, GlideTabs } from '../ui/MotionPrimitives';
 import { cn } from '../../lib/utils';
 
 export const CATEGORY_OPTIONS = [
@@ -360,34 +361,33 @@ const ProductDrawer: React.FC<ProductDrawerProps> = ({ open, onOpenChange, editi
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="product-drawer-form" variant="admin-primary" isLoading={isSaving}>
+          <ButtonToProgress
+            type="submit"
+            form="product-drawer-form"
+            variant="admin-primary"
+            size="md"
+            isLoading={isSaving}
+            progressLabel={editingProduct ? 'Saving changes…' : 'Publishing to store…'}
+          >
             {editingProduct ? 'Save Changes' : 'Publish to Store'}
-          </Button>
+          </ButtonToProgress>
         </>
       }
     >
       {/* Sub-navigation inside drawer */}
-      <div role="tablist" aria-label="Product editor sections" className="mb-5 flex gap-1 rounded-lg bg-slate-100 p-1">
-        {[
+      <GlideTabs
+        items={[
           { id: 'core' as DrawerTab, label: 'Details & Media' },
           { id: 'variants' as DrawerTab, label: `Variants (${form.variants.length})` },
           { id: 'seo' as DrawerTab, label: 'SEO & Store Metadata' },
-        ].map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              'flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors',
-              tab === t.id ? 'bg-white text-navy shadow-sm' : 'text-slate-600 hover:text-slate-900'
-            )}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
+        ]}
+        value={tab}
+        onChange={setTab}
+        ariaLabel="Product editor sections"
+        className="mb-5 w-full"
+        pillClassName="bg-white shadow-sm"
+        activeTextClass="text-navy"
+      />
 
       <form id="product-drawer-form" onSubmit={handleSubmit} noValidate className="space-y-5">
         {tab === 'core' && (

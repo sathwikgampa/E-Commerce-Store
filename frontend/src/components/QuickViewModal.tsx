@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Heart, ShoppingBag, Store } from 'lucide-react';
+import { ArrowRight, ShoppingBag, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog';
 import { QuantityStepper } from './ui/QuantityStepper';
 import { RatingStars } from './ui/RatingStars';
 import { Badge } from './ui/Badge';
 import { buttonClasses } from './ui/Button';
+import { LiquidHeartButton } from './ui/MotionPrimitives';
 import { ProductCover } from './ProductCard';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
@@ -113,15 +114,12 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({ product, isOpen, onClos
                 <ShoppingBag className="h-4 w-4" aria-hidden="true" />
                 {product.inStock && maxStock > 0 ? 'Add to cart' : 'Out of stock'}
               </button>
-              <button
-                type="button"
+              <LiquidHeartButton
+                saved={saved}
                 onClick={handleToggleWishlist}
-                aria-pressed={saved}
-                aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-                className={buttonClasses('secondary', 'icon')}
-              >
-                <Heart className={cn('h-5 w-5', saved && 'fill-store-primary text-store-primary')} strokeWidth={1.75} />
-              </button>
+                ariaLabel={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+                className="h-11 w-11 border-store-line"
+              />
             </div>
 
             <Link

@@ -3,7 +3,7 @@ import { useNavigate, Navigate, useLocation, useSearchParams, Link } from 'react
 import { Eye, EyeOff, Heart, Package, Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Field, Input } from '../components/ui/Field';
-import { Button } from '../components/ui/Button';
+import { ButtonToProgress, GlideTabs } from '../components/ui/MotionPrimitives';
 import { STORE } from '../components/landing/landingData';
 import {
   isCustomerAuthenticated,
@@ -13,7 +13,6 @@ import {
   resetCustomerPassword,
 } from '../config/userAuth';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import { cn } from '../lib/utils';
 
 type Errors = Partial<Record<'name' | 'email' | 'password' | 'confirmPassword' | 'ageConsent' | 'termsAccepted' | 'form', string>>;
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
@@ -136,32 +135,19 @@ const UserLogin: React.FC = () => {
       {/* Form */}
       <div className="mx-auto w-full max-w-md lg:py-6">
         {(mode === 'login' || mode === 'register') && (
-          <div role="tablist" aria-label="Account" className="grid grid-cols-2 rounded-lg bg-store-accent-dark p-1">
-            {[
-              { label: 'Sign in', value: 'login' as AuthMode },
-              { label: 'Create account', value: 'register' as AuthMode },
-            ].map((tab) => (
-              <button
-                key={tab.label}
-                type="button"
-                role="tab"
-                aria-selected={mode === tab.value}
-                onClick={() => switchMode(tab.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    switchMode(mode === 'login' ? 'register' : 'login');
-                  }
-                }}
-                className={cn(
-                  'h-10 rounded-md text-[14px] font-medium transition-colors',
-                  mode === tab.value ? 'bg-white text-store-charcoal shadow-card' : 'text-store-charcoal-light hover:text-store-charcoal'
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <GlideTabs
+            items={[
+              { id: 'login' as AuthMode, label: 'Sign in' },
+              { id: 'register' as AuthMode, label: 'Create account' },
+            ]}
+            value={mode}
+            onChange={(next) => switchMode(next)}
+            ariaLabel="Account"
+            className="grid w-full grid-cols-2 rounded-lg bg-store-accent-dark p-1"
+            pillClassName="bg-white shadow-card"
+            activeTextClass="text-store-charcoal"
+            inactiveTextClass="text-store-charcoal-light hover:text-store-charcoal"
+          />
         )}
 
         <h1 className="mt-8 font-serif text-[32px] font-semibold tracking-tight text-store-charcoal">
@@ -314,7 +300,7 @@ const UserLogin: React.FC = () => {
               </label>
             </div>
           )}
-          <Button type="submit" size="lg" fullWidth isLoading={isSubmitting}>
+          <ButtonToProgress type="submit" size="lg" fullWidth isLoading={isSubmitting} progressLabel="Processing…">
             {mode === 'forgot'
               ? 'Send reset link'
               : mode === 'reset'
@@ -322,7 +308,7 @@ const UserLogin: React.FC = () => {
                 : isLogin
                   ? 'Sign in'
                   : 'Create account'}
-          </Button>
+          </ButtonToProgress>
           {(mode === 'forgot' || mode === 'reset') && (
             <button
               type="button"

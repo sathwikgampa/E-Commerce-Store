@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   BookOpen,
@@ -71,39 +72,60 @@ const Wordmark: React.FC = () => (
   </Link>
 );
 
-// ── Search with live suggestions (combobox pattern) ─────────────────────────
-const NavSearch: React.FC<{ onNavigate?: () => void; autoFocus?: boolean; className?: string }> = ({
-  onNavigate,
-  autoFocus,
-  className = '',
-}) => {
+// ── Search with live suggestions + Search Expand interaction ──────────────
+const NavSearch: React.FC<{
+  onNavigate?: () => void;
+  autoFocus?: boolean;
+  expandable?: boolean;
+  className?: string;
+}> = ({ onNavigate, autoFocus, expandable = false, className = '' }) => {
   const { data: products = [] } = useProducts();
   const navigate = useNavigate();
   const listId = useId();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(!expandable);
   const [active, setActive] = useState(-1);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
+  const [expandedWidth, setExpandedWidth] = useState(310);
+
+  useEffect(() => {
+    const updateWidth = () => setExpandedWidth(window.innerWidth >= 1280 ? 310 : 240);
+    updateWidth();
+    window.addEventListener('resize', updateWidth);
+    return () => window.removeEventListener('resize', updateWidth);
+  }, []);
   const results = useMemo(
     () => (query.trim().length > 1 ? products.filter((p) => matchesQuery(p, query)).slice(0, 5) : []),
     [products, query]
   );
-  const showList = open && query.trim().length > 1;
+  const showList = expanded && open && query.trim().length > 1;
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        setOpen(false);
+        if (expandable && !query.trim()) setExpanded(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
-  }, []);
+  }, [expandable, query]);
+
+  const openExpand = () => {
+    setExpanded(true);
+    setOpen(true);
+    setTimeout(() => inputRef.current?.focus(), 60);
+  };
 
   const go = (path: string) => {
     navigate(path);
     setOpen(false);
     setQuery('');
     setActive(-1);
+    if (expandable) setExpanded(false);
     onNavigate?.();
   };
 
@@ -114,6 +136,16 @@ const NavSearch: React.FC<{ onNavigate?: () => void; autoFocus?: boolean; classN
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Escape') {
+      if (showList) {
+        setOpen(false);
+        setActive(-1);
+      } else if (expandable) {
+        setQuery('');
+        setExpanded(false);
+      }
+      return;
+    }
     if (!showList) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -121,56 +153,90 @@ const NavSearch: React.FC<{ onNavigate?: () => void; autoFocus?: boolean; classN
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       setActive((i) => Math.max(-1, i - 1));
-    } else if (e.key === 'Escape') {
-      setOpen(false);
-      setActive(-1);
     }
   };
 
   return (
-    <div ref={wrapRef} className={cn('relative', className)}>
-      <form role="search" onSubmit={submit}>
+    <div ref={wrapRef} className={cn('relative flex justify-end', className)}>
+      <form role="search" onSubmit={submit} className={cn(expandable ? 'flex justify-end' : 'w-full')}>
         <label htmlFor={`${listId}-input`} className="sr-only">
           Search books and stationery
         </label>
-        <div className="flex h-11 items-center rounded-full border border-store-line bg-white transition-colors focus-within:border-store-primary focus-within:ring-2 focus-within:ring-store-primary/15">
-          <Search className="ml-4 h-4 w-4 shrink-0 text-store-charcoal-light" aria-hidden="true" />
-          <input
-            id={`${listId}-input`}
-            type="search"
-            role="combobox"
-            aria-expanded={showList}
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={active >= 0 ? `${listId}-opt-${active}` : undefined}
-            autoComplete="off"
-            autoFocus={autoFocus}
-            placeholder="Search title, author, publisher or ISBN"
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setOpen(true);
-              setActive(-1);
-            }}
-            onFocus={() => setOpen(true)}
-            onKeyDown={onKeyDown}
-            className="h-full w-full bg-transparent px-2.5 text-base text-store-charcoal placeholder:text-store-charcoal-light/70 focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              className="mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-store-charcoal-light hover:bg-store-accent-dark"
-              aria-label="Clear search"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
+        <motion.div
+          layout
+          initial={false}
+          animate={{ width: expanded ? (expandable ? expandedWidth : '100%') : 44 }}
+          transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+          className={cn(
+            'flex h-11 items-center overflow-hidden rounded-full border border-store-line bg-white transition-colors',
+            expanded
+              ? 'focus-within:border-store-primary focus-within:ring-2 focus-within:ring-store-primary/15'
+              : 'justify-center hover:border-store-primary/50 hover:bg-store-accent-dark'
           )}
-        </div>
+        >
+          <motion.button
+            layout="position"
+            type="button"
+            onClick={() => (expanded ? inputRef.current?.focus() : openExpand())}
+            aria-label={expanded ? 'Focus search input' : 'Expand search bar'}
+            aria-expanded={expanded}
+            className={cn(
+              'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-store-charcoal-light transition-colors',
+              expanded ? 'ml-1' : 'text-store-charcoal'
+            )}
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </motion.button>
+
+          {expanded && (
+            <>
+              <input
+                ref={inputRef}
+                id={`${listId}-input`}
+                type="search"
+                role="combobox"
+                aria-expanded={showList}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={active >= 0 ? `${listId}-opt-${active}` : undefined}
+                autoComplete="off"
+                autoFocus={autoFocus}
+                placeholder="Search title, author, publisher or ISBN"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setOpen(true);
+                  setActive(-1);
+                }}
+                onFocus={() => setOpen(true)}
+                onKeyDown={onKeyDown}
+                className="h-full min-w-0 flex-1 bg-transparent pr-2 text-base text-store-charcoal placeholder:text-store-charcoal-light/70 focus:outline-none sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+              />
+              {(query || expandable) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (query) {
+                      setQuery('');
+                      inputRef.current?.focus();
+                    } else if (expandable) {
+                      setExpanded(false);
+                      setOpen(false);
+                    }
+                  }}
+                  className="mr-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-store-charcoal-light hover:bg-store-accent-dark"
+                  aria-label={query ? 'Clear search' : 'Close search'}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              )}
+            </>
+          )}
+        </motion.div>
       </form>
 
       {showList && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-store-line bg-white shadow-pop animate-fade-up">
+        <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[90vw] overflow-hidden rounded-xl border border-store-line bg-white shadow-pop animate-fade-up sm:w-96">
           {results.length > 0 ? (
             <>
               <ul id={listId} role="listbox" aria-label="Matching products" className="py-1.5">
@@ -348,7 +414,7 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
                     <DropdownMenu.Content
                       align="start"
                       sideOffset={14}
-                      className="storefront z-50 w-[520px] rounded-xl border border-store-line bg-white p-2 shadow-pop animate-fade-up"
+                      className="storefront origin-menu z-50 w-[520px] rounded-xl border border-store-line bg-white p-2 shadow-pop"
                     >
                       <div className="grid grid-cols-2 gap-0.5">
                         <DropdownMenu.Item asChild>
@@ -402,7 +468,7 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
             </ul>
           </nav>
 
-          <NavSearch className="ml-auto hidden w-full max-w-sm md:block lg:max-w-[16rem] xl:max-w-[21rem]" />
+          <NavSearch expandable className="ml-auto hidden md:flex" />
 
           <div className="ml-auto flex items-center gap-1 md:ml-0">
             <button
@@ -455,7 +521,7 @@ const Navbar: React.FC<NavbarProps> = ({ variant = 'default' }) => {
                 <DropdownMenu.Content
                   align="end"
                   sideOffset={10}
-                  className="storefront z-50 w-72 rounded-xl border border-store-line bg-white p-2 shadow-pop animate-fade-up"
+                  className="storefront origin-menu z-50 w-72 rounded-xl border border-store-line bg-white p-2 shadow-pop"
                 >
                   <p className="px-3 pb-1.5 pt-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-store-charcoal-light">
                     Login portals

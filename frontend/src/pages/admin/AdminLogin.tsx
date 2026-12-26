@@ -7,7 +7,7 @@ import { VenkateshwaraNamamIcon } from '../../components/icons/VenkateshwaraIcon
 import { loginAdmin, isAdminAuthenticated } from '../../config/adminAuth';
 import { API_URL } from '../../config/api';
 import { Field, Input } from '../../components/ui/Field';
-import { Button } from '../../components/ui/Button';
+import { ButtonToProgress } from '../../components/ui/MotionPrimitives';
 
 const AdminLogin: React.FC = () => {
   const navigate = useNavigate();
@@ -111,9 +111,9 @@ const AdminLogin: React.FC = () => {
                 </div>
               )}
             </Field>
-            <Button type="submit" variant="admin-primary" size="lg" fullWidth isLoading={isLoading}>
-              {isLoading ? 'Checking…' : 'Sign in'}
-            </Button>
+            <ButtonToProgress type="submit" variant="admin-primary" size="lg" fullWidth isLoading={isLoading} progressLabel="Signing in…">
+              Sign in
+            </ButtonToProgress>
           </form>
         </div>
 

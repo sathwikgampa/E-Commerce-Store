@@ -10,6 +10,7 @@ import { Breadcrumb } from '../components/ui/Breadcrumb';
 import { SearchInput } from '../components/ui/SearchInput';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Button } from '../components/ui/Button';
+import { GlideTabs, SkeletonHandoff, SquashToggleKnob } from '../components/ui/MotionPrimitives';
 import { CATEGORY_NOTES, formatPrice } from '../components/landing/landingData';
 import { cn } from '../lib/utils';
 
@@ -157,15 +158,27 @@ const ProductCatalog: React.FC = () => {
 
   const filterPanel = (
     <div className="space-y-7">
-      <label className="flex cursor-pointer items-center justify-between gap-3 text-[14px] text-store-charcoal">
-        In stock only
-        <input
-          type="checkbox"
-          checked={inStockOnly}
-          onChange={(e) => setInStockOnly(e.target.checked)}
-          className="h-4 w-4 accent-store-primary"
-        />
-      </label>
+      <div className="flex items-center justify-between gap-3 text-[14px] text-store-charcoal">
+        <span>In stock only</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={inStockOnly}
+          aria-label="In stock only"
+          onClick={() => setInStockOnly((v) => !v)}
+          className="inline-flex items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
+              inStockOnly ? 'bg-store-primary' : 'bg-store-line'
+            )}
+          >
+            <SquashToggleKnob checked={inStockOnly} />
+          </span>
+        </button>
+      </div>
 
       <fieldset>
         <legend className={groupTitle}>Category</legend>
@@ -368,22 +381,21 @@ const ProductCatalog: React.FC = () => {
                 <option value="rating-high">Highest rated</option>
                 <option value="title-az">Title A–Z</option>
               </select>
-              <div role="group" aria-label="Layout" className="hidden rounded-lg border border-store-line bg-white p-0.5 sm:flex">
-                {(['grid', 'list'] as const).map((l) => (
-                  <button
-                    key={l}
-                    type="button"
-                    onClick={() => setLayout(l)}
-                    aria-pressed={layout === l}
-                    aria-label={l === 'grid' ? 'Grid view' : 'List view'}
-                    className={cn(
-                      'inline-flex h-8 w-9 items-center justify-center rounded-md transition-colors',
-                      layout === l ? 'bg-store-charcoal text-white' : 'text-store-charcoal-light hover:text-store-charcoal'
-                    )}
-                  >
-                    {l === 'grid' ? <LayoutGrid className="h-4 w-4" /> : <List className="h-4 w-4" />}
-                  </button>
-                ))}
+              <div className="hidden sm:block">
+                <GlideTabs
+                  items={[
+                    { id: 'grid' as const, label: <LayoutGrid className="h-4 w-4" aria-label="Grid view" /> },
+                    { id: 'list' as const, label: <List className="h-4 w-4" aria-label="List view" /> },
+                  ]}
+                  value={layout}
+                  onChange={setLayout}
+                  ariaLabel="Catalog layout"
+                  size="sm"
+                  className="rounded-lg border border-store-line bg-white p-0.5"
+                  pillClassName="bg-store-charcoal shadow-sm"
+                  activeTextClass="text-white"
+                  inactiveTextClass="text-store-charcoal-light hover:text-store-charcoal"
+                />
               </div>
             </div>
           </div>
@@ -411,48 +423,55 @@ const ProductCatalog: React.FC = () => {
           )}
 
           <div className="mt-6">
-            {isLoading ? (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3" aria-busy="true">
-                {Array.from({ length: 6 }, (_, i) => (
-                  <div key={i} aria-hidden="true">
-                    <div className="aspect-square rounded-xl bg-store-muted motion-safe:animate-pulse" />
-                    <div className="mt-4 h-3 w-1/3 rounded bg-store-muted" />
-                    <div className="mt-3 h-4 w-5/6 rounded bg-store-muted" />
-                    <div className="mt-2 h-4 w-1/2 rounded bg-store-muted" />
-                  </div>
-                ))}
-              </div>
-            ) : error ? (
+            {error ? (
               <EmptyState
                 icon={<AlertCircle />}
                 title="We couldn't load the catalog"
                 description="Please check your connection and refresh the page."
                 action={<Button onClick={() => window.location.reload()}>Try again</Button>}
               />
-            ) : pageItems.length === 0 ? (
-              <EmptyState
-                icon={showOnlyWishlist && !wishlistItems.length ? <Heart /> : <SearchX />}
-                title={showOnlyWishlist && !wishlistItems.length ? 'Your wishlist is empty' : 'No products match these filters'}
-                description={
-                  showOnlyWishlist && !wishlistItems.length
-                    ? 'Tap the heart on any product to save it here.'
-                    : 'Try a different search term or remove a filter to see more of the catalog.'
-                }
-                action={<Button onClick={clearAll}>{showOnlyWishlist && !wishlistItems.length ? 'Browse the catalog' : 'Clear all filters'}</Button>}
-                className="rounded-xl border border-dashed border-store-line"
-              />
-            ) : layout === 'list' ? (
-              <div className="border-t border-store-line">
-                {pageItems.map((p, i) => (
-                  <ProductCard key={p._id} product={p} layout="list" onQuickView={setQuickView} priority={i < 3} />
-                ))}
-              </div>
             ) : (
-              <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3">
-                {pageItems.map((p, i) => (
-                  <ProductCard key={p._id} product={p} onQuickView={setQuickView} priority={i < 3} />
-                ))}
-              </div>
+              <SkeletonHandoff
+                isLoading={isLoading}
+                skeleton={
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <div key={i} aria-hidden="true">
+                        <div className="relative aspect-square overflow-hidden rounded-xl bg-store-muted shimmer-sweep" />
+                        <div className="relative mt-4 h-3 w-1/3 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+                        <div className="relative mt-3 h-4 w-5/6 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+                        <div className="relative mt-2 h-4 w-1/2 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+                      </div>
+                    ))}
+                  </div>
+                }
+              >
+                {pageItems.length === 0 ? (
+                  <EmptyState
+                    icon={showOnlyWishlist && !wishlistItems.length ? <Heart /> : <SearchX />}
+                    title={showOnlyWishlist && !wishlistItems.length ? 'Your wishlist is empty' : 'No products match these filters'}
+                    description={
+                      showOnlyWishlist && !wishlistItems.length
+                        ? 'Tap the heart on any product to save it here.'
+                        : 'Try a different search term or remove a filter to see more of the catalog.'
+                    }
+                    action={<Button onClick={clearAll}>{showOnlyWishlist && !wishlistItems.length ? 'Browse the catalog' : 'Clear all filters'}</Button>}
+                    className="rounded-xl border border-dashed border-store-line"
+                  />
+                ) : layout === 'list' ? (
+                  <div className="border-t border-store-line">
+                    {pageItems.map((p, i) => (
+                      <ProductCard key={p._id} product={p} layout="list" onQuickView={setQuickView} priority={i < 3} />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 md:grid-cols-3">
+                    {pageItems.map((p, i) => (
+                      <ProductCard key={p._id} product={p} onQuickView={setQuickView} priority={i < 3} />
+                    ))}
+                  </div>
+                )}
+              </SkeletonHandoff>
             )}
           </div>
 

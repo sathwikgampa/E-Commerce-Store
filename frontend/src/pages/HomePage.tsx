@@ -31,6 +31,7 @@ import { Product } from '../types';
 import QuickViewModal from '../components/QuickViewModal';
 import ProductCard from '../components/ProductCard';
 import { STORE } from '../components/landing/landingData';
+import { MagneticWrapper, SkeletonHandoff } from '../components/ui/MotionPrimitives';
 import { toast } from 'sonner';
 import { BLOG_POSTS } from '../data/blogData';
 
@@ -161,13 +162,15 @@ const HomePage: React.FC = () => {
               </motion.p>
 
               <motion.div variants={fadeUp} className="flex flex-wrap gap-3 pt-2">
-                <Link
-                  to="/books"
-                  className="inline-flex items-center gap-2 bg-store-primary hover:bg-store-primary-dark text-white px-6 py-3.5 rounded-lg font-bold text-sm transition-all duration-200 shadow-md hover:shadow-lg"
-                >
-                  Browse Catalog
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
+                <MagneticWrapper>
+                  <Link
+                    to="/books"
+                    className="inline-flex items-center gap-2 bg-store-primary hover:bg-store-primary-dark text-white px-6 py-3.5 rounded-lg font-bold text-sm transition-all duration-200 shadow-md hover:shadow-lg"
+                  >
+                    Browse Catalog
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </Link>
+                </MagneticWrapper>
                 <Link
                   to="/contact"
                   className="inline-flex items-center gap-2 bg-transparent hover:bg-slate-50 text-slate-800 border border-slate-300 px-6 py-3.5 rounded-lg font-bold text-sm transition-all duration-200"
@@ -331,40 +334,49 @@ const HomePage: React.FC = () => {
             </Link>
           </div>
 
-          {isLoading ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-              {[...Array(4)].map((_, i) => (
-                <div key={i} className="h-80 bg-slate-100 rounded-xl animate-pulse"></div>
-              ))}
-            </div>
-          ) : bestSellers.length > 0 ? (
-            <Swiper
-              modules={[Autoplay, Pagination]}
-              spaceBetween={20}
-              slidesPerView={1.2}
-              pagination={{ clickable: true }}
-              autoplay={{ delay: 4500, disableOnInteraction: false }}
-              breakpoints={{
-                480: { slidesPerView: 1.8 },
-                640: { slidesPerView: 2.2 },
-                900: { slidesPerView: 3.2 },
-                1200: { slidesPerView: 4 },
-              }}
-              className="pb-10"
-            >
-              {bestSellers.map((product) => (
-                <SwiperSlide key={product._id} className="h-full py-1">
-                  <ProductCard product={product} onQuickView={openQuickView} />
-                </SwiperSlide>
-              ))}
-            </Swiper>
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-              {products.slice(0, 4).map((product) => (
-                <ProductCard key={product._id} product={product} onQuickView={openQuickView} />
-              ))}
-            </div>
-          )}
+          <SkeletonHandoff
+            isLoading={isLoading}
+            skeleton={
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+                {[...Array(4)].map((_, i) => (
+                  <div key={i} className="space-y-3" aria-hidden="true">
+                    <div className="relative h-64 overflow-hidden rounded-xl bg-slate-100 shimmer-sweep" />
+                    <div className="relative h-3 w-1/2 overflow-hidden rounded bg-slate-100 shimmer-sweep" />
+                    <div className="relative h-4 w-4/5 overflow-hidden rounded bg-slate-100 shimmer-sweep" />
+                  </div>
+                ))}
+              </div>
+            }
+          >
+            {bestSellers.length > 0 ? (
+              <Swiper
+                modules={[Autoplay, Pagination]}
+                spaceBetween={20}
+                slidesPerView={1.2}
+                pagination={{ clickable: true }}
+                autoplay={{ delay: 4500, disableOnInteraction: false }}
+                breakpoints={{
+                  480: { slidesPerView: 1.8 },
+                  640: { slidesPerView: 2.2 },
+                  900: { slidesPerView: 3.2 },
+                  1200: { slidesPerView: 4 },
+                }}
+                className="pb-10"
+              >
+                {bestSellers.map((product) => (
+                  <SwiperSlide key={product._id} className="h-full py-1">
+                    <ProductCard product={product} onQuickView={openQuickView} />
+                  </SwiperSlide>
+                ))}
+              </Swiper>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+                {products.slice(0, 4).map((product) => (
+                  <ProductCard key={product._id} product={product} onQuickView={openQuickView} />
+                ))}
+              </div>
+            )}
+          </SkeletonHandoff>
 
           {products.length > 0 && (
             <div className="mt-14 border-t border-slate-200/80 pt-12">

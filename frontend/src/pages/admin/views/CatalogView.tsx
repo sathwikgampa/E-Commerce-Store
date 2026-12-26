@@ -26,6 +26,7 @@ import { SearchInput } from '../../../components/ui/SearchInput';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/ui/Dialog';
 import { Field, Input, Select } from '../../../components/ui/Field';
+import { GlideTabs, HoldToConfirmButton } from '../../../components/ui/MotionPrimitives';
 import { cn } from '../../../lib/utils';
 
 export type CatalogSavedTab = 'all' | 'active' | 'drafts' | 'low-stock' | 'out-of-stock';
@@ -335,26 +336,24 @@ const CatalogView: React.FC<CatalogViewProps> = ({
     <section className="overflow-hidden rounded-xl border border-admin-line bg-white">
       {/* Top Toolbar with Add Product + Saved Views */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-admin-line px-4 py-3 sm:px-5">
-        <div role="tablist" aria-label="Catalog saved views" className="-mb-3 flex gap-5 overflow-x-auto hide-scrollbar">
-          {savedTabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              aria-selected={savedTab === t.id}
-              onClick={() => setSavedTab(t.id)}
-              className={cn(
-                'flex h-11 shrink-0 items-center gap-2 border-b-2 text-[13px] font-medium transition-colors',
-                savedTab === t.id ? 'border-navy text-navy' : 'border-transparent text-slate-500 hover:text-slate-900'
-              )}
-            >
-              {t.label}
-              <span className={cn('rounded-full px-1.5 text-[11px] tabular', savedTab === t.id ? 'bg-navy-soft' : 'bg-slate-100')}>
+        <GlideTabs
+          items={savedTabs.map((t) => ({
+            id: t.id,
+            label: t.label,
+            badge: (
+              <span className={cn('rounded-full px-1.5 text-[11px] tabular', savedTab === t.id ? 'bg-navy-soft text-navy' : 'bg-white/80 text-slate-600')}>
                 {t.count}
               </span>
-            </button>
-          ))}
-        </div>
+            ),
+          }))}
+          value={savedTab}
+          onChange={setSavedTab}
+          ariaLabel="Catalog saved views"
+          size="sm"
+          pillClassName="bg-white shadow-sm"
+          activeTextClass="text-navy"
+          inactiveTextClass="text-slate-600 hover:text-slate-900"
+        />
 
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -657,23 +656,26 @@ const CatalogView: React.FC<CatalogViewProps> = ({
         )}
       </Dialog>
 
-      {/* Delete Confirmation */}
+      {/* Delete Confirmation (Hold to confirm for safer deletes) */}
       <Dialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         {deleteTarget && (
           <DialogContent scope="admin" size="sm">
             <DialogHeader>
               <DialogTitle>Delete product?</DialogTitle>
               <DialogDescription>
-                “{deleteTarget.title}” will be removed permanently from the catalog and storefront.
+                “{deleteTarget.title}” will be removed permanently from the catalog and storefront. Press and hold to confirm — releasing early cancels safely.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
               <Button variant="secondary" onClick={() => setDeleteTarget(null)}>
                 Cancel
               </Button>
-              <Button variant="danger" isLoading={deleteProductMutation.isPending} onClick={handleConfirmDelete}>
-                Delete Product
-              </Button>
+              <HoldToConfirmButton
+                label="Hold to delete"
+                holdingLabel="Keep holding…"
+                isLoading={deleteProductMutation.isPending}
+                onConfirm={handleConfirmDelete}
+              />
             </DialogFooter>
           </DialogContent>
         )}

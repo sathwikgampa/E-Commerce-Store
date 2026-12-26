@@ -1,12 +1,13 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Eye, Heart, ImageOff, ShoppingBag, Star } from 'lucide-react';
+import { Eye, ImageOff, ShoppingBag, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { Product } from '../types';
 import useCartStore, { getProductMaxStock } from '../store/cartStore';
 import useWishlistStore from '../store/wishlistStore';
 import { discountPercent, formatPrice } from './landing/landingData';
 import { RatingStars } from './ui/RatingStars';
+import { LiquidHeartButton } from './ui/MotionPrimitives';
 import { cn } from '../lib/utils';
 
 interface ProductCardProps {
@@ -69,18 +70,11 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, onQuickView, layout 
   };
 
   const wishlistButton = (
-    <button
-      type="button"
+    <LiquidHeartButton
+      saved={saved}
       onClick={handleWishlist}
-      aria-pressed={saved}
-      aria-label={saved ? `Remove ${product.title} from wishlist` : `Save ${product.title} to wishlist`}
-      className={cn(
-        'inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-store-charcoal transition-colors hover:text-store-primary',
-        ring
-      )}
-    >
-      <Heart className={cn('h-[18px] w-[18px]', saved && 'fill-store-primary text-store-primary')} strokeWidth={1.75} />
-    </button>
+      ariaLabel={saved ? `Remove ${product.title} from wishlist` : `Save ${product.title} to wishlist`}
+    />
   );
 
   const priceBlock = (

@@ -1,9 +1,12 @@
 import React, { Suspense, lazy, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Link, useLocation, useNavigate } from 'react-router-dom';
 import { Toaster } from 'sonner';
-import { SearchX } from 'lucide-react';
+import { SearchX, ShoppingBag } from 'lucide-react';
 import { EmptyState } from './components/ui/EmptyState';
 import { buttonClasses } from './components/ui/Button';
+import { VelocityBubble } from './components/ui/MotionPrimitives';
+import useCartStore from './store/cartStore';
+import { formatPrice } from './components/landing/landingData';
 
 // Layout & Components
 import Navbar from './components/Navbar';
@@ -157,7 +160,12 @@ const RequireCustomer: React.FC<{ children: React.ReactNode }> = ({ children }) 
 // Storefront shell: Navbar + Footer + mobile tab bar. Checkout gets a focused header.
 const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const isCheckout = pathname === '/checkout';
+  const showBagBubble = !isCheckout && pathname !== '/cart';
+  const cartItems = useCartStore((s) => s.items);
+  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const cartTotal = useCartStore((s) => s.getTotalPrice)();
 
   return (
     <div className={`storefront flex min-h-screen flex-col bg-store-accent font-sans text-store-charcoal ${isCheckout ? '' : 'pb-16 md:pb-0'}`}>
@@ -167,6 +175,22 @@ const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
       </main>
       <Footer />
       {!isCheckout && <BottomNavigation />}
+      {showBagBubble && (
+        <VelocityBubble
+          onTap={() => navigate('/cart')}
+          ariaLabel={`Quick bag (${cartCount} items). Drag to move or click to open cart.`}
+          className="fixed bottom-20 right-4 z-40 hidden sm:block md:bottom-6 md:right-6"
+        >
+          <div className="flex items-center gap-2.5 rounded-full bg-store-charcoal px-4 py-2.5 text-[13px] font-semibold text-white shadow-pop ring-1 ring-white/15">
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-store-coral text-white">
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+            </span>
+            <span className="tabular">
+              {cartCount > 0 ? `${cartCount} · ${formatPrice(cartTotal)}` : 'Quick Bag'}
+            </span>
+          </div>
+        </VelocityBubble>
+      )}
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Check, Heart, MessageCircle, SearchX, Share2, ShoppingBag, Star, Store, ThumbsUp, Truck } from 'lucide-react';
+import { Check, MessageCircle, SearchX, Share2, ShoppingBag, Star, Store, ThumbsUp, Truck } from 'lucide-react';
 import { toast } from 'sonner';
 import { useProducts, useProductReviews, useCreateReview, useMarkReviewHelpful } from '../api/queries';
 import { getUserProfile } from '../config/userAuth';
@@ -15,6 +15,7 @@ import { RatingStars } from '../components/ui/RatingStars';
 import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { buttonClasses } from '../components/ui/Button';
+import { ButtonToProgress, GlideTabs, LiquidHeartButton, MagneticWrapper, SkeletonHandoff } from '../components/ui/MotionPrimitives';
 import { STORE, catalogPath, discountPercent, formatPrice } from '../components/landing/landingData';
 import { FREE_DELIVERY_THRESHOLD, HOME_DELIVERY_FEE } from '../lib/pricing';
 import { cn } from '../lib/utils';
@@ -52,22 +53,20 @@ const ProductDetail: React.FC = () => {
     return [...same, ...others].slice(0, 4);
   }, [products, product]);
 
-  if (isLoading) {
-    return (
-      <div className="mx-auto grid max-w-store gap-10 px-5 py-10 sm:px-8 lg:grid-cols-2 lg:px-12" aria-busy="true">
-        <div className="aspect-square rounded-2xl bg-store-muted motion-safe:animate-pulse" />
-        <div className="space-y-4 pt-4">
-          <div className="h-3 w-24 rounded bg-store-muted" />
-          <div className="h-9 w-4/5 rounded bg-store-muted" />
-          <div className="h-4 w-1/3 rounded bg-store-muted" />
-          <div className="h-8 w-32 rounded bg-store-muted" />
-        </div>
-        <span className="sr-only" role="status">Loading product…</span>
+  const detailSkeleton = (
+    <div className="mx-auto grid max-w-store gap-10 px-5 py-10 sm:px-8 lg:grid-cols-2 lg:px-12" aria-busy="true">
+      <div className="relative aspect-square overflow-hidden rounded-2xl bg-store-muted shimmer-sweep" />
+      <div className="space-y-4 pt-4">
+        <div className="relative h-3 w-24 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+        <div className="relative h-9 w-4/5 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+        <div className="relative h-4 w-1/3 overflow-hidden rounded bg-store-muted shimmer-sweep" />
+        <div className="relative h-8 w-32 overflow-hidden rounded bg-store-muted shimmer-sweep" />
       </div>
-    );
-  }
+      <span className="sr-only" role="status">Loading product…</span>
+    </div>
+  );
 
-  if (!product) {
+  if (!isLoading && !product) {
     return (
       <div className="mx-auto max-w-store px-5 py-16 sm:px-8 lg:px-12">
         <EmptyState
@@ -80,14 +79,25 @@ const ProductDetail: React.FC = () => {
     );
   }
 
-  const discount = discountPercent(product);
-  const summary = product.description || product.desc;
+  const safeProduct = product ?? ({
+    _id: '',
+    title: '',
+    author: '',
+    price: 0,
+    category: '',
+    inStock: false,
+    rating: 0,
+  } as Product);
 
-  const maxStock = getProductMaxStock(product);
-  const inCartQty = cartItems.find((i) => i.product._id === product._id)?.quantity ?? 0;
+  const discount = discountPercent(safeProduct);
+  const summary = safeProduct.description || safeProduct.desc;
+
+  const maxStock = getProductMaxStock(safeProduct);
+  const inCartQty = cartItems.find((i) => i.product._id === safeProduct._id)?.quantity ?? 0;
   const remainingStock = Math.max(0, maxStock - inCartQty);
 
   const handleAddToCart = () => {
+    if (!product) return;
     const added = addToCart(product, quantity);
     if (!added) {
       toast.error(maxStock <= 0 ? 'Out of stock' : `Only ${maxStock} units available in stock`);
@@ -100,11 +110,13 @@ const ProductDetail: React.FC = () => {
   };
 
   const handleToggleWishlist = () => {
+    if (!product) return;
     toggleWishlist(product);
     toast(saved ? 'Removed from wishlist' : 'Saved to wishlist', { description: product.title });
   };
 
   const handleShare = async () => {
+    if (!product) return;
     if (navigator.share) {
       navigator.share({ title: product.title, url: window.location.href }).catch(() => {});
       return;
@@ -120,21 +132,21 @@ const ProductDetail: React.FC = () => {
   // Only show specification rows the product actually has
   const specs = (
     [
-      ['Author / brand', product.author],
-      ['Publisher', product.publisher],
-      ['Edition', product.edition],
-      ['ISBN / SKU', product.isbn],
-      ['Language / format', product.language],
-      ['Pages / capacity', product.pages],
-      ['Binding / material', product.binding],
-      ['Curriculum', product.curriculum],
-      ['Dimensions', product.dimensions],
-      ['Weight', product.weight],
+      ['Author / brand', safeProduct.author],
+      ['Publisher', safeProduct.publisher],
+      ['Edition', safeProduct.edition],
+      ['ISBN / SKU', safeProduct.isbn],
+      ['Language / format', safeProduct.language],
+      ['Pages / capacity', safeProduct.pages],
+      ['Binding / material', safeProduct.binding],
+      ['Curriculum', safeProduct.curriculum],
+      ['Dimensions', safeProduct.dimensions],
+      ['Weight', safeProduct.weight],
     ] as [string, string | undefined][]
   ).filter(([, value]) => Boolean(value)) as [string, string][];
 
   const whatsappHref = `https://wa.me/919949886640?text=${encodeURIComponent(
-    `Hi Sri Thirumala Store, I would like to order: ${product.title} (Price: INR ${product.price})`
+    `Hi Sri Thirumala Store, I would like to order: ${safeProduct.title} (Price: INR ${safeProduct.price})`
   )}`;
 
   const tabs: { id: Tab; label: string }[] = [
@@ -144,13 +156,14 @@ const ProductDetail: React.FC = () => {
   ];
 
   return (
+    <SkeletonHandoff isLoading={isLoading || !product} skeleton={detailSkeleton}>
     <div className="mx-auto max-w-store px-5 pb-16 pt-6 sm:px-8 lg:px-12">
       <Breadcrumb
         items={[
           { label: 'Home', href: '/home' },
           { label: 'Shop', href: '/books' },
-          { label: product.category, href: catalogPath({ category: product.category }) },
-          { label: product.title },
+          { label: safeProduct.category, href: catalogPath({ category: safeProduct.category }) },
+          { label: safeProduct.title },
         ]}
       />
 
@@ -158,10 +171,10 @@ const ProductDetail: React.FC = () => {
         {/* Imagery */}
         <div className="lg:col-span-6">
           <div className="relative aspect-square overflow-hidden rounded-2xl bg-store-muted lg:sticky lg:top-28">
-            <ProductCover product={product} priority alt={product.title} className={cn(!product.inStock && 'opacity-60')} />
-            {product.badge && !/%|discount|off\b/i.test(product.badge) && (
+            <ProductCover product={safeProduct} priority alt={safeProduct.title} className={cn(!safeProduct.inStock && 'opacity-60')} />
+            {safeProduct.badge && !/%|discount|off\b/i.test(safeProduct.badge) && (
               <span className="absolute left-4 top-4 rounded-md bg-white/95 px-2.5 py-1 text-xs font-medium text-store-charcoal">
-                {product.badge}
+                {safeProduct.badge}
               </span>
             )}
           </div>
@@ -169,16 +182,16 @@ const ProductDetail: React.FC = () => {
 
         {/* Purchase panel */}
         <div className="lg:col-span-6 lg:pt-2">
-          <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-store-charcoal-light">{product.category}</p>
+          <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-store-charcoal-light">{safeProduct.category}</p>
           <h1 className="mt-3 text-balance font-serif text-[30px] font-semibold leading-[1.1] tracking-tight text-store-charcoal sm:text-[38px]">
-            {product.title}
+            {safeProduct.title}
           </h1>
           <p className="mt-2 text-[15px] text-store-charcoal-light">
-            by <span className="font-medium text-store-charcoal">{product.author}</span>
-            {product.publisher && <> · {product.publisher}</>}
+            by <span className="font-medium text-store-charcoal">{safeProduct.author}</span>
+            {safeProduct.publisher && <> · {safeProduct.publisher}</>}
           </p>
 
-          {product.rating > 0 && (
+          {safeProduct.rating > 0 && (
             <button
               type="button"
               onClick={() => {
@@ -187,17 +200,17 @@ const ProductDetail: React.FC = () => {
               }}
               className="mt-3 rounded-sm"
             >
-              <RatingStars rating={product.rating} size="md" />
+              <RatingStars rating={safeProduct.rating} size="md" />
             </button>
           )}
 
           <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="text-[32px] font-semibold tabular leading-none text-store-charcoal">{formatPrice(product.price)}</span>
+            <span className="text-[32px] font-semibold tabular leading-none text-store-charcoal">{formatPrice(safeProduct.price)}</span>
             {discount > 0 && (
               <>
                 <span className="text-lg tabular text-store-charcoal-light line-through">
                   <span className="sr-only">Was </span>
-                  {formatPrice(product.originalPrice!)}
+                  {formatPrice(safeProduct.originalPrice!)}
                 </span>
                 <Badge variant="success">Save {discount}%</Badge>
               </>
@@ -206,7 +219,7 @@ const ProductDetail: React.FC = () => {
           <p className="mt-2 text-[13px] text-store-charcoal-light">Inclusive of all taxes</p>
 
           <div className="mt-5">
-            {product.inStock ? (
+            {safeProduct.inStock ? (
               <Badge variant="success" dot>In stock — ready for pickup or local delivery</Badge>
             ) : (
               <Badge variant="danger" dot>Currently out of stock</Badge>
@@ -218,24 +231,24 @@ const ProductDetail: React.FC = () => {
           {/* Actions */}
           <div className="mt-8 flex flex-wrap items-center gap-3 border-t border-store-line pt-6">
             <QuantityStepper value={quantity} max={Math.max(1, remainingStock)} onChange={setQuantity} />
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              disabled={!product.inStock || maxStock <= 0}
-              className={buttonClasses('primary', 'lg', false, 'min-w-[10.5rem] flex-1')}
-            >
-              <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
-              {product.inStock && maxStock > 0 ? `Add to cart · ${formatPrice(product.price * quantity)}` : 'Out of stock'}
-            </button>
-            <button
-              type="button"
+            <MagneticWrapper className="min-w-[10.5rem] flex-1">
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                disabled={!safeProduct.inStock || maxStock <= 0}
+                className={buttonClasses('primary', 'lg', true)}
+              >
+                <ShoppingBag className="h-[18px] w-[18px]" aria-hidden="true" />
+                {safeProduct.inStock && maxStock > 0 ? `Add to cart · ${formatPrice(safeProduct.price * quantity)}` : 'Out of stock'}
+              </button>
+            </MagneticWrapper>
+            <LiquidHeartButton
+              size="md"
+              saved={saved}
               onClick={handleToggleWishlist}
-              aria-pressed={saved}
-              aria-label={saved ? 'Remove from wishlist' : 'Save to wishlist'}
-              className={buttonClasses('secondary', 'icon', false, 'h-12 w-12')}
-            >
-              <Heart className={cn('h-5 w-5', saved && 'fill-store-primary text-store-primary')} strokeWidth={1.75} />
-            </button>
+              ariaLabel={saved ? 'Remove from wishlist' : 'Save to wishlist'}
+              className="border-store-line"
+            />
             <button type="button" onClick={handleShare} aria-label="Share this product" className={buttonClasses('secondary', 'icon', false, 'h-12 w-12')}>
               <Share2 className="h-5 w-5" strokeWidth={1.75} />
             </button>
@@ -266,32 +279,17 @@ const ProductDetail: React.FC = () => {
 
       {/* Details tabs */}
       <section id="product-tabs" className="mt-16 scroll-mt-28">
-        <div role="tablist" aria-label="Product information" className="flex gap-6 overflow-x-auto border-b border-store-line hide-scrollbar">
-          {tabs.map((tab, idx) => (
-            <button
-              key={tab.id}
-              role="tab"
-              id={`tab-${tab.id}`}
-              aria-selected={activeTab === tab.id}
-              aria-controls={`panel-${tab.id}`}
-              onClick={() => setActiveTab(tab.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault();
-                  setActiveTab(tabs[(idx + 1) % tabs.length].id);
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault();
-                  setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
-                }
-              }}
-              className={cn(
-                '-mb-px shrink-0 border-b-2 py-3.5 text-[15px] font-medium transition-colors',
-                activeTab === tab.id ? 'border-store-primary text-store-charcoal' : 'border-transparent text-store-charcoal-light hover:text-store-charcoal'
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="border-b border-store-line pb-3">
+          <GlideTabs
+            items={tabs.map((t) => ({ id: t.id, label: t.label }))}
+            value={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Product information"
+            className="bg-store-accent-dark p-1"
+            pillClassName="bg-white shadow-card"
+            activeTextClass="text-store-charcoal"
+            inactiveTextClass="text-store-charcoal-light hover:text-store-charcoal"
+          />
         </div>
 
         <div role="tabpanel" id={`panel-${activeTab}`} aria-labelledby={`tab-${activeTab}`} className="py-8">
@@ -303,11 +301,11 @@ const ProductDetail: React.FC = () => {
                   {summary || 'No description is available for this item yet.'}
                 </p>
               </div>
-              {product.features && product.features.length > 0 && (
+              {safeProduct.features && safeProduct.features.length > 0 && (
                 <div className="lg:col-span-5">
                   <h3 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-store-charcoal">Highlights</h3>
                   <ul className="mt-4 space-y-3">
-                    {product.features.map((f) => (
+                    {safeProduct.features.map((f) => (
                       <li key={f} className="flex gap-3 text-[15px] leading-relaxed text-store-charcoal-light">
                         <Check className="mt-1 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
                         {f}
@@ -334,11 +332,11 @@ const ProductDetail: React.FC = () => {
             <div className="grid gap-10 lg:grid-cols-12">
               <div className="space-y-6 lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-4 border-b border-store-line pb-5">
-                  {product.rating > 0 ? (
+                  {safeProduct.rating > 0 ? (
                     <div className="flex items-center gap-4">
-                      <span className="text-5xl font-semibold tabular text-store-charcoal">{product.rating.toFixed(1)}</span>
+                      <span className="text-5xl font-semibold tabular text-store-charcoal">{safeProduct.rating.toFixed(1)}</span>
                       <div>
-                        <RatingStars rating={product.rating} size="md" showValue={false} />
+                        <RatingStars rating={safeProduct.rating} size="md" showValue={false} />
                         <p className="mt-1 text-[13px] text-store-charcoal-light">
                           {reviews.length > 0 ? `${reviews.length} customer ${reviews.length === 1 ? 'review' : 'reviews'}` : 'Average customer rating'}
                         </p>
@@ -467,13 +465,15 @@ const ProductDetail: React.FC = () => {
                     className="mt-1 w-full rounded-lg border border-store-line p-3 text-[14px] text-store-charcoal focus:border-store-primary focus:outline-none"
                   />
                 </div>
-                <button
+                <ButtonToProgress
                   type="submit"
-                  disabled={createReviewMutation.isPending}
-                  className={buttonClasses('primary', 'md', true)}
+                  size="md"
+                  fullWidth
+                  isLoading={createReviewMutation.isPending}
+                  progressLabel="Submitting review…"
                 >
-                  {createReviewMutation.isPending ? 'Submitting…' : 'Submit review'}
-                </button>
+                  Submit review
+                </ButtonToProgress>
               </form>
             </div>
           )}
@@ -486,8 +486,8 @@ const ProductDetail: React.FC = () => {
             <h2 id="related-heading" className="font-serif text-[26px] font-semibold tracking-tight text-store-charcoal">
               You may also need
             </h2>
-            <Link to={catalogPath({ category: product.category })} className="shrink-0 text-[14px] font-medium text-store-primary underline-offset-4 hover:underline">
-              More in {product.category}
+            <Link to={catalogPath({ category: safeProduct.category })} className="shrink-0 text-[14px] font-medium text-store-primary underline-offset-4 hover:underline">
+              More in {safeProduct.category}
             </Link>
           </div>
           <div className="mt-8 grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 lg:grid-cols-4">
@@ -498,6 +498,7 @@ const ProductDetail: React.FC = () => {
 
       <QuickViewModal product={quickView} isOpen={!!quickView} onClose={() => setQuickView(null)} />
     </div>
+    </SkeletonHandoff>
   );
 };
 

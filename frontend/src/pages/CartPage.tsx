@@ -7,12 +7,13 @@ import { ProductCover } from '../components/ProductCard';
 import { QuantityStepper } from '../components/ui/QuantityStepper';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Button, buttonClasses } from '../components/ui/Button';
+import { HoldToConfirmButton, MagneticWrapper } from '../components/ui/MotionPrimitives';
 import { formatPrice } from '../components/landing/landingData';
 import { FREE_DELIVERY_THRESHOLD, HOME_DELIVERY_FEE, computeTotals, findCoupon } from '../lib/pricing';
 import { isCustomerAuthenticated } from '../config/userAuth';
 
 const CartPage: React.FC = () => {
-  const { items, removeFromCart, updateQuantity, getTotalPrice, couponCode, applyCoupon, removeCoupon } = useCartStore();
+  const { items, removeFromCart, updateQuantity, clearCart, getTotalPrice, couponCode, applyCoupon, removeCoupon } = useCartStore();
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState<string | null>(null);
 
@@ -104,9 +105,20 @@ const CartPage: React.FC = () => {
               </li>
             ))}
           </ul>
-          <Link to="/books" className="mt-6 inline-flex items-center gap-1.5 text-[14px] font-medium text-store-charcoal-light hover:text-store-charcoal">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Continue shopping
-          </Link>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <Link to="/books" className="inline-flex items-center gap-1.5 text-[14px] font-medium text-store-charcoal-light hover:text-store-charcoal">
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Continue shopping
+            </Link>
+            <HoldToConfirmButton
+              label="Hold to clear cart"
+              holdingLabel="Clearing cart…"
+              onConfirm={() => {
+                clearCart();
+                toast('Cart cleared');
+              }}
+              className="h-9 min-w-[9.5rem] text-xs"
+            />
+          </div>
         </section>
 
         <aside aria-labelledby="summary-heading" className="lg:col-span-5 xl:col-span-4">
@@ -179,9 +191,11 @@ const CartPage: React.FC = () => {
               </div>
             </dl>
 
-            <Link to="/checkout" className={buttonClasses('primary', 'lg', true, 'mt-6')}>
-              Proceed to buy <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
+            <MagneticWrapper className="mt-6 w-full">
+              <Link to="/checkout" className={buttonClasses('primary', 'lg', true)}>
+                Proceed to buy <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </MagneticWrapper>
             {!isCustomerAuthenticated() && (
               <p className="mt-2 text-center text-[12px] text-store-charcoal-light">
                 You’ll sign in on the next step to complete your order.

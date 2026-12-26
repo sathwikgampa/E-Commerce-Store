@@ -27,6 +27,7 @@ import { useSyncInventoryFromBackend } from '../../api/inventoryQueries';
 import { useInventoryStore } from '../../store/inventoryStore';
 import { getAdminEmail, clearAdminSession } from '../../config/adminAuth';
 import CommandPalette from '../../components/admin/CommandPalette';
+import { VelocityBubble } from '../../components/ui/MotionPrimitives';
 import { cn } from '../../lib/utils';
 
 const OPERATIONS_NAV = [
@@ -306,7 +307,7 @@ const AdminLayout: React.FC = () => {
               <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
-              <DropdownMenu.Content align="end" sideOffset={6} className="app-admin z-50 w-60 rounded-lg border border-admin-line bg-white p-1 shadow-pop animate-fade-up">
+              <DropdownMenu.Content align="end" sideOffset={6} className="app-admin origin-menu z-50 w-60 rounded-lg border border-admin-line bg-white p-1 shadow-pop">
                 <div className="px-3 py-2 text-[13px]">
                   <p className="font-medium text-slate-900">Signed in as</p>
                   <p className="truncate text-slate-500">{getAdminEmail()}</p>
@@ -334,6 +335,19 @@ const AdminLayout: React.FC = () => {
       </div>
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+
+      {/* Draggable Velocity-Tilt Command Bubble */}
+      <VelocityBubble
+        onTap={() => setPaletteOpen(true)}
+        ariaLabel="Quick Command Palette (drag to move, click to open)"
+        className="fixed bottom-5 right-5 z-40 hidden sm:block"
+      >
+        <div className="flex items-center gap-2 rounded-full bg-navy-deep px-4 py-2.5 text-[12px] font-semibold text-white shadow-modal ring-1 ring-white/15">
+          <Search className="h-3.5 w-3.5 text-saffron" aria-hidden="true" />
+          <span>Quick Jump</span>
+          <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">Ctrl K</kbd>
+        </div>
+      </VelocityBubble>
     </div>
   );
 };
